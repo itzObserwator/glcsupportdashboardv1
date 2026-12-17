@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Users,
   BarChart2,
+  ReceiptText,
   LogOut,
   X,
   ChevronLeft,
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { label: "Tickets", href: "/tickets", icon: Ticket, badge: "142" },
   { label: "Conversations", href: "/conversations", icon: MessageSquare },
   { label: "Users", href: "/investors", icon: Users },
+  { label: "Transactions", href: "/transactions", icon: ReceiptText },
   { label: "Reports", href: "/reports", icon: BarChart2 },
 ];
 
