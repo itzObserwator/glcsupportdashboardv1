@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Search,
   Bell,
@@ -70,6 +71,8 @@ const TONE_CLASSES: Record<NotificationItem["tone"], string> = {
 };
 
 interface TopBarProps {
+  className?: string;
+  profileImage?: string;
   title?: string;
   leftContent?: React.ReactNode;
   hideSearch?: boolean;
@@ -81,6 +84,8 @@ interface TopBarProps {
 }
 
 export function TopBar({
+  className = "",
+  profileImage,
   title,
   leftContent,
   hideSearch = false,
@@ -92,7 +97,7 @@ export function TopBar({
 }: TopBarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>(
-    INITIAL_NOTIFICATIONS
+    INITIAL_NOTIFICATIONS,
   );
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -125,13 +130,15 @@ export function TopBar({
 
   const markOneRead = (id: string) => {
     setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
+      prev.map((n) => (n.id === id ? { ...n, unread: false } : n)),
     );
     setNotifOpen(false);
   };
 
   return (
-    <header className="relative z-30 flex flex-wrap items-center justify-between gap-4 border-b border-[#EAEEF3] bg-white px-6 py-4 lg:px-8">
+    <header
+      className={`${className} relative z-30 flex flex-wrap items-center justify-between gap-4 border-b border-[#EAEEF3] bg-white px-6 py-4 lg:px-8`}
+    >
       <div className="flex items-center gap-4">
         {leftContent ?? (
           <h1 className="text-[20px] font-semibold tracking-tight text-[#0F2A3F]">
@@ -144,7 +151,7 @@ export function TopBar({
         {actions}
 
         {!hideSearch && (
-          <div className="relative w-full max-w-[300px]">
+          <div className="topbar-search relative w-full max-w-[300px]">
             <Search
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A9AAB]"
               strokeWidth={1.5}
@@ -267,9 +274,19 @@ export function TopBar({
 
         <Link
           href="/admin"
-          className="flex shrink-0 items-center gap-2.5 rounded-full border border-[#EAEEF3] bg-white py-1 pl-1 pr-3.5 transition-colors hover:bg-[#F6F9FC]"
+          className="topbar-profile flex shrink-0 items-center gap-2.5 rounded-full border border-[#EAEEF3] bg-white py-1 pl-1 pr-3.5 transition-colors hover:bg-[#F6F9FC]"
         >
-          <Avatar initials="TY" size="sm" variant="blue" />
+          {profileImage ? (
+            <Image
+              src={profileImage}
+              alt="Tilak Yadav"
+              width={30}
+              height={30}
+              className="rounded-full"
+            />
+          ) : (
+            <Avatar initials="TY" size="sm" variant="blue" />
+          )}
           <span className="hidden text-[13px] font-medium text-[#0F2A3F] sm:inline">
             Tilak Yadav
           </span>

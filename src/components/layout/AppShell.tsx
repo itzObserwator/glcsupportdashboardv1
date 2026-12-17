@@ -39,7 +39,7 @@ export function AppShell({
   const collapsed = useSyncExternalStore(
     subscribe,
     getSnapshot,
-    getServerSnapshot
+    getServerSnapshot,
   );
 
   const toggleCollapse = () => {
@@ -49,7 +49,9 @@ export function AppShell({
   };
 
   return (
-    <div className={`flex min-h-screen w-full overflow-x-hidden ${bgClass}`}>
+    <div
+      className={`flex min-h-screen w-full overflow-x-hidden ${pathname === "/" ? "dashboard-shell" : ""} ${bgClass}`}
+    >
       <Sidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}

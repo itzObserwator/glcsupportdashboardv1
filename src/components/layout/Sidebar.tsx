@@ -21,7 +21,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutGrid },
   { label: "Tickets", href: "/tickets", icon: Ticket, badge: "142" },
   { label: "Conversations", href: "/conversations", icon: MessageSquare },
-  { label: "Users", href: "/investors", icon: Users },
+  { label: "Investors", href: "/investors", icon: Users },
   { label: "Transactions", href: "/transactions", icon: ReceiptText },
   { label: "Reports", href: "/reports", icon: BarChart2 },
 ];
