@@ -17,31 +17,24 @@ export function Modal({
   maxWidthClass = "max-w-[768px]",
   children,
 }: ModalProps) {
+  const ref = React.useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2A3F]/35 p-4 backdrop-blur-md"
-      role="dialog"
-      aria-modal="true"
+    const dialog = ref.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [open]);
+  return open ? (
+    <dialog
+      ref={ref}
       aria-label={title}
-      onClick={onClose}
+      className={maxWidthClass}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
     >
-      <div
-        className={`w-full ${maxWidthClass} rounded-[32px] border border-white/80 bg-white/95 shadow-[0_20px_40px_rgba(0,0,0,0.12)] backdrop-blur-2xl overflow-hidden transition-transform duration-200 ease-out`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>
-  );
+      {children}
+    </dialog>
+  ) : null;
 }

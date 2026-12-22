@@ -1,268 +1,391 @@
 "use client";
-
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import gsap from "gsap";
-import {
-  Plus,
-  TrendingUp,
-  Smartphone,
-  Mail,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  UserCheck,
-  ArrowRight,
-} from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { TopBar } from "@/components/layout/TopBar";
-import { Badge } from "@/components/ui/Badge";
-import { CreateManualTicketModal } from "@/components/tickets/CreateManualTicketModal";
+import { waiting } from "@/lib/desk";
+import { useDesk } from "@/lib/deskClient";
 import { useTickets, type TicketItem } from "@/lib/ticketsStore";
-
-type TabKey = "open" | "closed" | "sla";
-
-function OriginIcon({ type }: { type: TicketItem["originType"] }) {
-  switch (type) {
-    case "user":
-      return <Smartphone className="h-4 w-4 text-[#2780C4]" strokeWidth={1.75} />;
-    case "agent":
-      return <TrendingUp className="h-4 w-4 text-[#2F8F5C]" strokeWidth={1.75} />;
-    case "field":
-      return <UserCheck className="h-4 w-4 text-[#9B59B6]" strokeWidth={1.75} />;
-    case "email":
-      return <Mail className="h-4 w-4 text-[#5C7488]" strokeWidth={1.75} />;
-  }
-}
-
-export default function TicketsPage() {
-  const router = useRouter();
+import { topics, topicKeys, ticketTopic } from "@/lib/supportTopics";
+import {
+  useClock,
+  atRisk,
+  due,
+  priority,
+  remaining,
+  stamp,
+  profile,
+  useRecord,
+  opened,
+  openSince,
+  overSevenDays,
+} from "@/lib/workspace";
+export default function Tickets() {
+  const params = useSearchParams(),
+    desk = useDesk();
+  const [search, set] = useState(params.get("q") || ""),
+    [area, choose] = useState(params.get("area") || ""),
+    [owner, assign] = useState(params.get("owner") || "All owners"),
+    [level, rate] = useState(params.get("level") || "All priorities"),
+    [order, sort] = useState(params.get("order") || "Nearest deadline");
+  const tab = params.get("view") || "Open",
+    now = useClock(),
+    [user] = useRecord("profile", profile);
   const tickets = useTickets();
-  const [activeTab, setActiveTab] = useState<TabKey>("open");
-  const [query, setQuery] = useState("");
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-  const tbodyRef = useRef<HTMLTableSectionElement>(null);
+  const [more, toggle] = useState(false);
+  const extra = ["tier", "from", "to", "origin"].filter((k) => params.get(k));
+  const filters = [
+    area,
+    owner === "All owners" ? "" : owner,
+    level === "All priorities" ? "" : level,
+    ...extra,
+  ].filter(Boolean).length;
+  function queue(view: string, anchor = "") {
+    const query = new URLSearchParams(params);
+    for (const [k, v] of Object.entries({
+      view,
+      q: search,
+      area,
+      owner,
+      level,
+      order,
+      anchor,
+    }))
+      if (v) query.set(k, v);
+      else query.delete(k);
+    return "/tickets?" + query;
+  }
+  const loaded = desk.version !== 0;
+  useEffect(() => {
+    const link = document.querySelector<HTMLElement>(
+      ".ticket-tabs [aria-current=page]",
+    );
+    const bar = link?.parentElement;
+    if (bar && link && bar.scrollWidth > bar.clientWidth)
+      bar.scrollLeft =
+        link.offsetLeft -
+        bar.offsetLeft -
+        (bar.clientWidth - link.offsetWidth) / 2;
+  }, [tab, loaded]);
+  const anchor = params.get("anchor");
 
   useEffect(() => {
-    const tbody = tbodyRef.current;
-    if (!tbody) return;
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    if (reduced) return;
-
-    const rows = tbody.querySelectorAll("tr");
-    if (!rows.length) return;
-
-    const tween = gsap.fromTo(
-      rows,
-      { opacity: 0, y: 14 },
-      {
-        opacity: 1,
-        y: 0,
-        duration: 0.35,
-        stagger: 0.05,
-        ease: "power2.out",
-        clearProps: "transform",
-      }
-    );
-
-    return () => {
-      tween.kill();
-    };
-  }, [activeTab]);
-
-  const filteredTickets = useMemo(() => {
-    return tickets.filter((t) => {
-      if (activeTab === "open" && t.stage === "closed") return false;
-      if (activeTab === "closed" && t.stage !== "closed") return false;
-      if (activeTab === "sla" && (!t.slaRisk || t.stage === "closed"))
-        return false;
-      if (query.trim()) {
-        const q = query.toLowerCase();
-        return (
-          t.id.toLowerCase().includes(q) ||
-          t.submitter.toLowerCase().includes(q) ||
-          t.issue.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [tickets, activeTab, query]);
-
-  const counts = useMemo(
-    () => ({
-      open: tickets.filter((t) => t.stage !== "closed").length,
-      closed: tickets.filter((t) => t.stage === "closed").length,
-      sla: tickets.filter((t) => t.slaRisk && t.stage !== "closed").length,
-    }),
-    [tickets]
+    if (anchor && loaded)
+      document.getElementById(anchor)?.scrollIntoView({ block: "center" });
+  }, [anchor, loaded]);
+  const base = tickets.filter(
+    (t) =>
+      (!params.get("tier") || t.tier === params.get("tier")) &&
+      (!params.get("from") || opened(t) >= Number(params.get("from"))) &&
+      (!params.get("to") || opened(t) <= Number(params.get("to"))) &&
+      (!params.get("origin") || t.origin === params.get("origin")) &&
+      (!area || ticketTopic(t) === area) &&
+      (level === "All priorities" || priority(t) === level) &&
+      (owner === "All owners" ||
+        (owner === "Unassigned"
+          ? !t.owner
+          : owner === "Mine"
+            ? t.owner === (desk.agent || user.name)
+            : t.owner === owner)) &&
+      [
+        t.creator,
+        t.chatId,
+        t.submitter,
+        t.submitterId,
+        t.id,
+        t.issue,
+        t.reference,
+        t.reason,
+        t.owner,
+        t.destination,
+        topics[ticketTopic(t) || "general"].label,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase().trim()),
   );
-
-  const tabs: { key: TabKey; label: string; icon?: React.ReactNode }[] = [
-    { key: "open", label: `Open (${counts.open})` },
-    {
-      key: "closed",
-      label: `Closed (${counts.closed})`,
-      icon: <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />,
-    },
-    {
-      key: "sla",
-      label: `SLA Risk (${counts.sla})`,
-      icon: <span className="h-2 w-2 rounded-full bg-[#EF4444]" />,
-    },
-  ];
-
+  const since = (t: TicketItem) =>
+    openSince({ opened: opened(t), reopens: t.reopens }, now);
+  const needsReply = (t: TicketItem) =>
+    desk.chats.some((c) => c.id === t.chatId && waiting(c));
+  function matches(t: TicketItem, status: string) {
+    if (status === "All") return true;
+    if (status === "Closed") return t.stage === "closed";
+    if (t.stage === "closed") return false;
+    switch (status) {
+      case "Over 7 days":
+        return overSevenDays(since(t), now);
+      case "Follow-up due":
+        return !!t.followUp && t.followUp <= now;
+      case "Unshared":
+        return !!t.creator && !t.sharedAt;
+      case "Due soon":
+        return atRisk(t, now) && due(t) > now;
+      case "Breached":
+        return due(t) <= now;
+      case "SLA Risk":
+        return atRisk(t, now);
+      case "Approvals":
+        return !!t.correction;
+      case "Handoffs":
+        return !!t.destination && !t.accepted;
+      case "Needs reply":
+        return needsReply(t);
+      case "Waiting":
+        return !needsReply(t) && t.status.startsWith("Awaiting");
+      case "Escalated":
+        return t.status === "Escalated";
+      default:
+        return true;
+    }
+  }
+  const list = base
+    .filter((t) => matches(t, tab))
+    .sort((a, b) =>
+      order === "Oldest first"
+        ? since(a) - since(b)
+        : order === "Nearest deadline"
+          ? Math.min(due(a), a.followUp ?? Infinity) -
+            Math.min(due(b), b.followUp ?? Infinity)
+          : (b.updated || opened(b)) - (a.updated || opened(a)),
+    );
   return (
-    <AppShell bgClass="bg-[#F3F4F6]">
-      <TopBar
-        title="Tickets"
-        searchPlaceholder="Search by Ticket ID, User Name, or Land ID..."
-        searchValue={query}
-        onSearchChange={setQuery}
-      />
-
-      <div className="w-full space-y-6 p-6 lg:p-8">
-        {/* Segmented Filter Tabs + Primary CTA */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div
-            className="inline-flex flex-wrap items-center gap-1.5 rounded-[16px] border border-white/60 bg-white/70 p-1.5 shadow-[0_2px_8px_rgba(0,0,0,0.04)] backdrop-blur-md"
-            role="tablist"
-            aria-label="Ticket queue filters"
-          >
-            {tabs.map((tab) => {
-              const active = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`inline-flex h-[43.5px] items-center gap-2 rounded-[14px] px-5 text-[13px] font-semibold transition-colors cursor-pointer ${
-                    active
-                      ? "bg-[#2780C4] text-white shadow-xs"
-                      : "text-[#5C7488] hover:bg-white/80 hover:text-[#0F2A3F]"
-                  }`}
-                >
-                  {tab.icon}
-                  {tab.label}
-                </button>
-              );
-            })}
+    <AppShell>
+      <TopBar title="Tickets" />
+      <div className="workspace">
+        <div className="row between">
+          <small className="md:hidden">Swipe for more queues →</small>
+          <div className="ticket-tabs row">
+            {[
+              "Open",
+              "Due soon",
+              "Breached",
+              "Over 7 days",
+              "Needs reply",
+              "Approvals",
+              "Handoffs",
+              "Waiting",
+              "Escalated",
+              "Follow-up due",
+              "Unshared",
+              "Closed",
+              "All",
+            ].map((v) => (
+              <Link
+                href={queue(v)}
+                aria-current={tab === v ? "page" : undefined}
+                key={v}
+                className={tab === v ? "primary" : "secondary"}
+              >
+                {v} ({base.filter((t) => matches(t, v)).length})
+              </Link>
+            ))}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setCreateModalOpen(true)}
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-[#2780C4] px-6 text-[13px] font-semibold text-white shadow-[0_4px_12px_-2px_rgba(39,128,196,0.35)] transition-colors hover:bg-[#1E6BA8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] focus-visible:ring-offset-2 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2} />
-            Create Manual Ticket
-          </button>
+          <Link className="text-link max-md:hidden" href="/conversations">
+            Open conversations →
+          </Link>
         </div>
-
-        {/* Ticket Table */}
-        <div className="overflow-hidden rounded-[24px] border border-white/70 bg-white shadow-[0_4px_16px_rgba(0,0,0,0.04)]">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#E8EDF2] bg-[#FCFCFD] text-[11px] font-bold uppercase tracking-[0.05em] text-[#8A9AAB]">
-                  <th className="whitespace-nowrap px-5 py-4">Ticket ID</th>
-                  <th className="whitespace-nowrap px-5 py-4">Raised By</th>
-                  <th className="px-5 py-4">Issue</th>
-                  <th className="whitespace-nowrap px-5 py-4">Origin</th>
-                  <th className="whitespace-nowrap px-5 py-4">Created</th>
-                  <th className="whitespace-nowrap px-5 py-4">Status</th>
-                  <th className="whitespace-nowrap px-5 py-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody ref={tbodyRef} className="divide-y divide-[#EAEEF3]">
-                {filteredTickets.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="px-6 py-12 text-center text-[13px] text-[#5C7488]"
-                    >
-                      No tickets match your current filter.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredTickets.map((ticket) => (
-                    <tr
-                      key={ticket.id}
-                      onClick={() => router.push(`/tickets/${ticket.id}`)}
-                      className="cursor-pointer transition-colors hover:bg-[#F6F9FC]"
-                    >
-                      <td className="whitespace-nowrap px-5 py-5">
-                        <Link
-                          href={`/tickets/${ticket.id}`}
-                          className="text-[13px] font-bold text-[#2780C4] hover:underline"
-                        >
-                          #{ticket.id}
-                        </Link>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-5">
-                        <div className="text-[14px] font-semibold text-[#0F2A3F]">
-                          {ticket.submitter}
-                        </div>
-                        <div className="text-[12px] font-medium text-[#8A9AAB]">
-                          {ticket.tier}
-                        </div>
-                      </td>
-                      <td className="max-w-[220px] px-5 py-5 xl:max-w-[300px]">
-                        <Link
-                          href={`/tickets/${ticket.id}`}
-                          title={ticket.issue}
-                          className="block truncate text-[14px] font-medium text-[#0F2A3F] hover:text-[#2780C4]"
-                        >
-                          {ticket.issue}
-                        </Link>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-5">
-                        <span className="inline-flex items-center gap-2 text-[13px] font-medium text-[#0F2A3F]">
-                          <OriginIcon type={ticket.originType} />
-                          {ticket.origin}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-5 text-[13px] font-medium text-[#5C7488]">
-                        {ticket.createdAt || "15 Dec 2026"}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-5">
-                        <Badge variant={ticket.statusVariant} className="whitespace-nowrap">
-                          {ticket.stage === "closed" ? (
-                            <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
-                          ) : ticket.statusVariant === "urgent" ? (
-                            <AlertCircle className="h-3 w-3" strokeWidth={2} />
-                          ) : (
-                            <Clock className="h-3 w-3" strokeWidth={2} />
-                          )}
-                          {ticket.status}
-                        </Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-5 text-right">
-                        <Link
-                          href={`/tickets/${ticket.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#2780C4] px-4 text-[12px] font-semibold text-white shadow-[0_2px_8px_rgba(39,128,196,0.25)] transition-colors hover:bg-[#1E6BA8]"
-                        >
-                          <span>View</span>
-                          <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+        <div className="panel stack">
+          <div className="row between">
+            <strong>
+              {desk.agent ? "Shared" : "Sample · local only"} · {tab} (
+              {list.length})
+            </strong>
+            <button
+              className="text-link md:hidden"
+              aria-expanded={more}
+              onClick={() => toggle(!more)}
+            >
+              Filters ({filters})
+            </button>
+            <button
+              className="text-link"
+              onClick={() => {
+                set("");
+                choose("");
+                assign("All owners");
+                rate("All priorities");
+                sort("Nearest deadline");
+                window.history.replaceState(null, "", "/tickets");
+              }}
+            >
+              Reset
+            </button>
           </div>
+          {extra.length > 0 && (
+            <small>
+              {params.get("tier")} {params.get("origin")} ·{" "}
+              {params.get("from") && stamp(Number(params.get("from")))} –{" "}
+              {params.get("to") && stamp(Number(params.get("to")))}
+            </small>
+          )}
+          <div className="row">
+            <input
+              className="control"
+              placeholder="Filter tickets…"
+              aria-label="Filter tickets"
+              value={search}
+              onChange={(e) => set(e.target.value)}
+            />
+          </div>
+          <div className={"row " + (more ? "" : "max-md:!hidden")}>
+            <select
+              className="control"
+              aria-label="Support area"
+              value={area}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option value="">All support areas</option>
+              {topicKeys.map((k) => (
+                <option value={k} key={k}>
+                  {topics[k].label}
+                </option>
+              ))}
+            </select>
+            <select
+              className="control"
+              aria-label="Owner"
+              value={owner}
+              onChange={(e) => assign(e.target.value)}
+            >
+              {Array.from(
+                new Set([
+                  "All owners",
+                  "Mine",
+                  "Unassigned",
+                  ...tickets.map((t) => t.owner).filter(Boolean),
+                ]),
+              ).map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <select
+              className="control"
+              aria-label="Priority"
+              value={level}
+              onChange={(e) => rate(e.target.value)}
+            >
+              <option>All priorities</option>
+              <option>Urgent</option>
+              <option>Normal</option>
+            </select>
+            <select
+              className="control"
+              aria-label="Sort tickets"
+              value={order}
+              onChange={(e) => sort(e.target.value)}
+            >
+              <option>Nearest deadline</option>
+              <option>Oldest first</option>
+              <option>Last updated</option>
+            </select>
+          </div>
+          <p className={"muted " + (more ? "" : "max-md:!hidden")}>
+            Open includes overlapping views. Due soon covers the final hour.
+            Breached means past SLA. Follow-up due tracks missed customer
+            updates. Targets · 4 hours urgent, 24 hours normal · SLA risk starts
+            1 hour before the deadline.
+          </p>
+          {!list.length && "No tickets match these filters."}
+          {list.map((t) => (
+            <Link
+              key={t.id}
+              id={t.id}
+              className="record ticket-row"
+              href={
+                "/tickets/" +
+                t.id +
+                "?back=" +
+                encodeURIComponent(queue(tab, t.id))
+              }
+            >
+              <div>
+                <strong>{t.id}</strong>
+                {tab === "Over 7 days" && (
+                  <small>
+                    {t.reopens?.length ? "Reopened" : "Open since"}{" "}
+                    {stamp(since(t))}
+                  </small>
+                )}
+                {t.stage !== "closed" && (
+                  <small>
+                    Next ·{" "}
+                    {t.followUp && t.followUp < due(t)
+                      ? "Customer update"
+                      : "SLA"}{" "}
+                    · {stamp(Math.min(due(t), t.followUp ?? Infinity))}
+                  </small>
+                )}
+                <small className="md:hidden">
+                  {priority(t)} · {remaining(t, now)}
+                </small>
+                {t.submitter}
+                <small>{t.owner || "Unassigned"}</small>
+              </div>
+              <div>
+                <strong>{t.issue}</strong>
+                {t.creator && (
+                  <small>
+                    Raised by {t.creator} ·{" "}
+                    {t.sharedAt
+                      ? t.seenAt
+                        ? "Received"
+                        : "Sent"
+                      : "Reference pending"}
+                  </small>
+                )}
+                <small>
+                  {topics[ticketTopic(t) || "general"].label} ·{" "}
+                  {t.reference || t.origin}
+                </small>
+                <small>
+                  Last response ·{" "}
+                  {desk.chats.find((c) => c.id === t.chatId)?.messages.at(-1)
+                    ?.time ||
+                    t.lastReply ||
+                    t.messages.at(-1)?.time ||
+                    "—"}{" "}
+                  · Opened {t.createdAt}
+                </small>
+              </div>
+              <div>
+                <span className="tag">
+                  {needsReply(t) && t.status === "Awaiting customer"
+                    ? "Needs reply"
+                    : t.status}{" "}
+                  {t.outcome}
+                  {needsReply(t) &&
+                    !["Awaiting customer", "Needs reply"].includes(t.status) &&
+                    " · Needs reply"}
+                  {t.stage !== "closed" &&
+                    t.correction &&
+                    " · Approval required"}
+                  {t.destination &&
+                    (t.accepted
+                      ? " · Accepted by " +
+                        (t.acceptedBy || t.owner) +
+                        (t.acceptedAt ? " · " + stamp(t.acceptedAt) : "")
+                      : " · Awaiting acceptance")}
+                </span>
+                <small>
+                  {priority(t)} {t.destination && " · " + t.destination}
+                </small>
+              </div>
+              <div className={atRisk(t, now) ? "text-amber-800" : ""}>
+                <span className="max-md:hidden">{remaining(t, now)}</span>
+                {t.followUp && (
+                  <small className={t.followUp <= now ? "text-red-700" : ""}>
+                    Update {t.followUp <= now ? "overdue" : "due"} ·{" "}
+                    {stamp(t.followUp)}
+                  </small>
+                )}
+                <small>Updated {stamp(t.updated || opened(t))}</small>
+              </div>
+            </Link>
+          ))}
         </div>
       </div>
-      <CreateManualTicketModal
-        open={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
-      />
     </AppShell>
   );
 }

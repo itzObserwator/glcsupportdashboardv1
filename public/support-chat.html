@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><meta name="referrer" content="no-referrer" /><title>
+    Green Land Capital • Support
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f5f8fc;
+      font: 15px/1.6 system-ui;
+      color: #102e44;
+      margin: auto;
+      padding: 20px;
+      max-width: 680px;
+    }
+    main {
+      background: white;
+      padding: 24px;
+      border-radius: 24px;
+    }
+    button,
+    select,
+    textarea {
+      font: inherit;
+      padding: 12px;
+      border: 1px solid #d5e4ef;
+      border-radius: 14px;
+      background: white;
+      color: inherit;
+      max-width: 100%;
+    }
+    button {
+      background: #136fae;
+      color: white;
+      cursor: pointer;
+    }
+    article {
+      background: #eef5fb;
+      padding: 14px;
+      margin: 12px 0;
+      border-radius: 14px;
+      width: 88%;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    article.user {
+      margin-left: auto;
+      background: #1266a0;
+      color: white;
+    }
+    small,
+    a {
+      display: block;
+      color: inherit;
+    }
+    textarea,
+    select {
+      width: 100%;
+    }
+    #messages {
+      max-height: 52dvh;
+      overflow: auto;
+    }
+    h1 {
+      font-size: 22px;
+    }
+    #ticket,
+    #fileInfo {
+      overflow-wrap: anywhere;
+    }
+    input,
+    img {
+      max-width: 100%;
+    }
+    #error {
+      color: #a23030;
+    }
+    @media (max-width: 640px) {
+      body {
+        padding: 4px;
+        font-size: 14px;
+      }
+      main {
+        padding: 10px;
+      }
+      main.active {
+        display: flex;
+        flex-direction: column;
+        height: var(--viewport, 100dvh);
+        gap: 5px;
+        overflow: auto;
+      }
+      main.active > strong,
+      main.active > h1,
+      main.active > #intro,
+      main.active p:empty {
+        display: none;
+      }
+      main.active p {
+        margin: 0;
+      }
+      main.active #messages {
+        flex: 1 0 90px;
+        max-height: none;
+      }
+      main.active form {
+        position: sticky;
+        bottom: 0;
+        background: white;
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      button,
+      select,
+      textarea {
+        padding: 6px;
+        font-size: 16px;
+      }
+      textarea {
+        height: 60px;
+      }
+      article {
+        padding: 9px;
+        margin: 5px 0;
+      }
+    }
+  </style>
+  <main>
+    <strong>GREEN LAND CAPITAL</strong>
+    <h1>Chat with support</h1>
+    <p id="intro"></p>
+    <select id="list" aria-label="Enquiry"></select>
+    <p id="ticket"></p>
+    <button hidden id="copy">Copy reference</button>
+    <div id="related"></div>
+    <section id="messages" aria-live="polite"></section>
+    <button type="button" id="newMessages" hidden>New messages ↓</button>
+    <p role="status" id="status"></p>
+    <p role="alert" id="error"></p>
+    <label id="feedback" hidden
+      >How was your support experience?<select id="rating">
+        <option value="">Rate this conversation</option>
+        <option value="5">5 · Excellent</option>
+        <option value="4">4 · Good</option>
+        <option value="3">3 · Fair</option>
+        <option value="2">2 · Poor</option>
+        <option value="1">1 · Very poor</option>
+      </select></label
+    >
+    <button hidden id="retryRating">Retry rating</button
+    ><span role="status" id="ratingStatus"></span>
+    <button hidden id="follow">Follow up in a new chat</button>
+    <form hidden>
+      <textarea
+        placeholder="How can we help?"
+        aria-label="Message"
+        maxlength="4000"
+      ></textarea
+      ><label
+        >Evidence · PNG, JPEG or PDF up to 1 MB<input
+          id="evidence"
+          type="file"
+          accept="image/jpeg,image/png,application/pdf"
+      /></label>
+      <div id="fileInfo"></div>
+      <button type="button" hidden id="remove">Remove file</button>
+      <button type="submit">Send message</button>
+    </form>
+  </main>
+  <script>
+    const token = location.hash.slice(1),
+      $ = (id) => document.getElementById(id),
+      list = $("list"),
+      form = document.querySelector("form"),
+      input = form.querySelector("textarea");
+    const ack = new Set(),
+      drafts = new Map();
+    let storageKey = "";
+    const saveDraft = () => {
+      const d = draft();
+      try {
+        sessionStorage.setItem(
+          storageKey + selected,
+          JSON.stringify({
+            text: input.value,
+            file: d.attachment?.name || d.file,
+          }),
+        );
+        sessionStorage.setItem(storageKey + "active", selected);
+      } catch {
+        $("error").textContent =
+          "Draft storage unavailable. Keep this tab open.";
+      }
+    };
+    function progress(text) {
+      $("error").textContent = "";
+      $("status").textContent = text;
+    }
+    const transcript = $("messages");
+    let pinned = true;
+    function trackBottom() {
+      pinned =
+        transcript.scrollHeight -
+          transcript.scrollTop -
+          transcript.clientHeight <
+        36;
+      $("newMessages").hidden = pinned;
+    }
+    transcript.addEventListener("scroll", trackBottom);
+    new ResizeObserver(() => {
+      if (!transcript.clientHeight) return;
+      if (pinned) transcript.scrollTop = transcript.scrollHeight;
+      trackBottom();
+    }).observe(transcript);
+    $("newMessages").onclick = () => {
+      $("messages").scrollTop = $("messages").scrollHeight;
+      $("newMessages").hidden = true;
+    };
+    function followKey(id) {
+      return "follow-" + id;
+    }
+    let selected = "",
+      reading = false;
+    function draft() {
+      if (!drafts.has(selected)) {
+        let d = {};
+        try {
+          d = JSON.parse(sessionStorage.getItem(storageKey + selected) || "{}");
+        } catch {}
+        if (selected.startsWith("follow-")) d.prior = selected.slice(7);
+        drafts.set(selected, d);
+      }
+      return drafts.get(selected);
+    }
+    input.oninput = () => {
+      draft().text = input.value;
+      saveDraft();
+    };
+    function preview() {
+      const file = draft().attachment;
+      $("fileInfo").replaceChildren();
+      $("remove").hidden = !file;
+      if (!file) {
+        $("remove").hidden = !draft().file;
+        if (draft().file)
+          $("fileInfo").textContent =
+            "Reattach " + draft().file + " before sending.";
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = file.url;
+      a.download = file.name;
+      a.textContent = file.name + " · Preview download";
+      $("fileInfo").append(a);
+      if (file.url.startsWith("data:image/")) {
+        const img = new Image(120);
+        img.src = file.url;
+        img.alt = "Attachment preview";
+        $("fileInfo").append(img);
+      }
+    }
+    $("remove").onclick = () => {
+      delete draft().attachment;
+      delete draft().file;
+      saveDraft();
+      preview();
+    };
+    $("evidence").onchange = () => {
+      const file = $("evidence").files[0];
+      $("evidence").value = "";
+      if (!file) return;
+      if (
+        file.size > 1000000 ||
+        !["image/jpeg", "image/png", "application/pdf"].includes(file.type)
+      ) {
+        $("error").textContent = "Choose a PNG, JPEG or PDF up to 1 MB.";
+        return;
+      }
+      reading = true;
+      list.disabled = true;
+      progress("Preparing file…");
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        reading = false;
+        list.disabled = false;
+        if (reader.error) {
+          $("error").textContent = "Could not read file. Select again.";
+          return;
+        }
+        draft().attachment = { name: file.name, url: reader.result };
+        saveDraft();
+        preview();
+        progress("File ready");
+      };
+      reader.readAsDataURL(file);
+    };
+    function selectChat() {
+      selected = list.value;
+      try {
+        sessionStorage.setItem(storageKey + "active", selected);
+      } catch {}
+      input.value = draft().text || "";
+      preview();
+      show();
+    }
+    let chats = [],
+      last = "",
+      busy = false;
+    let expired = false;
+    const viewport = () =>
+      document.documentElement.style.setProperty(
+        "--viewport",
+        (window.visualViewport?.height || innerHeight) - 8 + "px",
+      );
+    viewport();
+    window.visualViewport?.addEventListener("resize", viewport);
+    function show() {
+      const c = chats.find((x) => x.id === list.value),
+        box = $("messages");
+      document.querySelector("main").classList.toggle("active", !!c);
+      form.hidden = !!c?.closed;
+      $("ticket").textContent = c?.reference
+        ? "Ticket " +
+          c.reference +
+          (c.followUp
+            ? " · Next update by " +
+              new Date(c.followUp).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) +
+              " IST"
+            : "")
+        : "";
+      $("copy").hidden = !c?.reference;
+      $("copy").onclick = () =>
+        navigator.clipboard.writeText(c.reference).then(
+          () => progress("Reference copied"),
+          () =>
+            ($("error").textContent = "Select the number to copy manually."),
+        );
+      $("related").replaceChildren();
+      for (const x of chats.filter(
+        (x) =>
+          x.id === (c?.prior || (!c && draft().prior)) ||
+          (x.prior === c?.id && c),
+      )) {
+        const link = document.createElement("button");
+        link.textContent =
+          (x.prior === c?.id && c ? "Follow-up" : "Prior enquiry") +
+          " · " +
+          (x.reference || x.messages[0].text.slice(0, 35));
+        link.onclick = () => {
+          if (!busy && !reading) {
+            list.value = x.id;
+            selectChat();
+          }
+        };
+        $("related").append(link);
+      }
+      if (!c && draft().prior) {
+        const unlink = document.createElement("button");
+        unlink.textContent = "Switch to separate new enquiry";
+        unlink.onclick = () => {
+          list.value = "";
+          selectChat();
+        };
+        $("related").append(unlink);
+      }
+      $("follow").hidden = !c?.closed;
+      $("follow").onclick = () => {
+        if (busy || reading) return;
+        list.value = followKey(c.id);
+        selectChat();
+        input.focus();
+      };
+      $("feedback").hidden = !c?.closed;
+      const pending = failedRatings.get(c?.id);
+      $("retryRating").hidden = !pending;
+      $("rating").value = pending || c?.rating || "";
+      $("ratingStatus").textContent = pending
+        ? "Rating not saved"
+        : c?.rating
+          ? "Rating saved · " + c.rating + "/5"
+          : "";
+      const reference = c?.messages
+        .filter((m) => m.kind === "reference")
+        .at(-1);
+      if (reference && !ack.has(reference.id))
+        fetch("/api/desk", {
+          method: "POST",
+          credentials: "omit",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token,
+            id: c.id,
+            action: "receive",
+            messageId: reference.id,
+          }),
+        })
+          .then((r) => {
+            if (r.ok) ack.add(reference.id);
+          })
+          .catch(() => {});
+      const key = selected + "-" + c?.messages.length;
+      if (last === key) return;
+      last = key;
+      const changed = box.dataset.thread !== selected;
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 36;
+      if (changed) {
+        box.replaceChildren();
+        box.dataset.thread = selected;
+      }
+      for (const m of (c?.messages || []).slice(box.childElementCount)) {
+        const el = document.createElement("article");
+        el.className = m.sender;
+        el.textContent = m.text;
+        if (m.attachment) {
+          const a = document.createElement("a");
+          a.href = m.attachment.url;
+          a.download = m.attachment.name;
+          a.textContent = m.attachment.originalName || m.attachment.name;
+          el.append(a);
+        }
+        const meta = document.createElement("small");
+        meta.textContent = m.author + " · " + m.time;
+        el.append(meta);
+        box.append(el);
+      }
+      $("newMessages").hidden = changed || atBottom;
+      if (changed || atBottom || pinned) box.scrollTop = box.scrollHeight;
+      trackBottom();
+    }
+    list.onchange = selectChat;
+    const failedRatings = new Map();
+    $("retryRating").onclick = $("rating").onchange = () => {
+      if ($("rating").value) sync(false, Number($("rating").value));
+      else show();
+    };
+    async function sync(send = false, rating = 0) {
+      if (busy || reading) return;
+      if (expired) return;
+      busy = true;
+      $("retryRating").disabled = $("rating").disabled = true;
+      form.querySelector("button[type=submit]").disabled = true;
+      const selection = list.value,
+        id = selection.startsWith("follow-") ? "" : selection;
+      list.disabled = send || !!rating;
+      input.readOnly = send;
+      $("evidence").disabled = send;
+      $("remove").disabled = send;
+      if (send)
+        progress(draft().attachment ? "Uploading evidence…" : "Sending…");
+      try {
+        const res = await fetch("/api/desk", {
+          method: "POST",
+          credentials: "omit",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token,
+            rating,
+            action: rating ? "rate" : send ? (id ? "reply" : "start") : "list",
+            id,
+            attachment: send ? draft().attachment : undefined,
+            prior: send && !id ? draft().prior : undefined,
+            text: send ? input.value : "",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (res.status === 403) {
+            expired = true;
+            const main = document.querySelector("main");
+            main.className = "";
+            main.textContent =
+              "This chat link is no longer available. Contact the support team that issued your link to request a new one.";
+            return;
+          }
+          throw Error(data.error);
+        }
+        storageKey = "support-draft-" + data.draftScope + "-";
+        $("intro").textContent =
+          "Hi " +
+          data.name +
+          ". Select an enquiry or start a new chat. Your support agent will share a ticket number if more time is needed.";
+        const initial = !list.options.length;
+        if (!send && selection !== list.value) return;
+        if (rating) {
+          failedRatings.delete(id);
+          progress("");
+        }
+        chats = data.chats;
+        const choices = [["New enquiry", ""]];
+        for (const c of chats) {
+          const title = (
+            c.messages[0].text ||
+            c.messages[0].attachment?.originalName ||
+            c.messages[0].attachment?.name ||
+            "Evidence"
+          ).slice(0, 42);
+          choices.push([
+            (c.closed
+              ? c.rejected
+                ? "Closed · rejected · "
+                : "Resolved · "
+              : "") +
+              title +
+              " · " +
+              c.messages[0].time,
+            c.id,
+          ]);
+          if (c.closed) choices.push(["Follow up · " + title, followKey(c.id)]);
+        }
+        if (
+          choices.length !== list.length ||
+          choices.some(
+            ([label, key], i) =>
+              list.options[i].value !== key ||
+              list.options[i].textContent !== label,
+          )
+        ) {
+          list.replaceChildren(
+            ...choices.map(([label, key]) => new Option(label, key)),
+          );
+        }
+        let saved;
+        try {
+          saved = sessionStorage.getItem(storageKey + "active");
+        } catch {}
+        const target = initial
+          ? (saved ?? chats[0]?.id)
+          : send && !id
+            ? chats[0]?.id
+            : selection;
+        const available = choices.some(([, key]) => key === target);
+        list.value = available ? target : "";
+        if (!available && !initial)
+          $("error").textContent =
+            "The previous case changed. Review it before following up.";
+        if (send) {
+          drafts.delete(selection);
+          try {
+            sessionStorage.removeItem(storageKey + selection);
+          } catch {}
+          progress("Message sent");
+        }
+        if (initial || send || !available) selectChat();
+        else show();
+      } catch (e) {
+        $("status").textContent = "";
+        $("error").textContent = e.message;
+        if (rating) {
+          failedRatings.set(id, rating);
+          show();
+        }
+      } finally {
+        if (!expired) {
+          $("retryRating").disabled = $("rating").disabled = false;
+          busy = false;
+          $("evidence").disabled = false;
+          $("remove").disabled = false;
+          input.readOnly = false;
+          list.disabled = false;
+          form.querySelector("button[type=submit]").disabled = false;
+        }
+      }
+    }
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (draft().file && !draft().attachment) {
+        $("error").textContent = "Reattach the evidence or remove it first.";
+        $("remove").hidden = false;
+        return;
+      }
+      if (input.value.trim() || draft().attachment) sync(true);
+    };
+    sync();
+    setInterval(() => {
+      if (!document.hidden) sync();
+    }, 5000);
+  </script>
+</html>

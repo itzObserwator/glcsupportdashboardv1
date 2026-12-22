@@ -1,294 +1,348 @@
 "use client";
-
-import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+
+import { useEffect, useRef, useState } from "react";
+import { Bell, Search } from "lucide-react";
+import { useDesk } from "@/lib/deskClient";
 import {
-  Search,
-  Bell,
-  AlertCircle,
-  FileCheck2,
-  MessageSquare,
-  Download,
-  CheckCheck,
-} from "lucide-react";
-import { Avatar } from "@/components/ui/Avatar";
-
-interface NotificationItem {
-  id: string;
-  title: string;
-  meta: string;
-  href: string;
-  unread: boolean;
-  tone: "urgent" | "pending" | "info" | "success";
-  icon: typeof AlertCircle;
-}
-
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "n1",
-    title: "Escrow Transfer Rejected (#TKT-8901)",
-    meta: "Arjun V. • 2m ago",
-    href: "/tickets/TKT-8901",
-    unread: true,
-    tone: "urgent",
-    icon: AlertCircle,
-  },
-  {
-    id: "n2",
-    title: "Aadhaar mismatch (#TKT-8904)",
-    meta: "Neha K. • 14m ago",
-    href: "/tickets/TKT-8904",
-    unread: true,
-    tone: "pending",
-    icon: FileCheck2,
-  },
-  {
-    id: "n3",
-    title: "Samantha L. waiting in Live Inbox",
-    meta: "Conversations • 22m ago",
-    href: "/conversations",
-    unread: true,
-    tone: "info",
-    icon: MessageSquare,
-  },
-  {
-    id: "n4",
-    title: "Weekly Escrow Clearances ready",
-    meta: "Reports • 1h ago",
-    href: "/reports",
-    unread: false,
-    tone: "success",
-    icon: Download,
-  },
-];
-
-const TONE_CLASSES: Record<NotificationItem["tone"], string> = {
-  urgent: "bg-[#FCEDED] text-[#D14B4B]",
-  pending: "bg-[#FBF3DC] text-[#C99016]",
-  info: "bg-[#EAF3FB] text-[#2780C4]",
-  success: "bg-[#E8F4EC] text-[#2F8F5C]",
-};
-
-interface TopBarProps {
-  className?: string;
-  profileImage?: string;
-  title?: string;
-  leftContent?: React.ReactNode;
-  hideSearch?: boolean;
-  searchPlaceholder?: string;
-  searchValue?: string;
-  onSearchChange?: (value: string) => void;
-  showShortcut?: boolean;
-  actions?: React.ReactNode;
-}
-
+  previewMessage,
+  waiting,
+  waitingSince,
+  age,
+  timeLabel,
+} from "@/lib/desk";
+import { accounts, evidence } from "@/lib/accounts";
+import { useTickets } from "@/lib/ticketsStore";
+import { useTransactions } from "@/lib/transactionsStore";
+import { profile, useRecord, due, atRisk, useClock } from "@/lib/workspace";
 export function TopBar({
-  className = "",
-  profileImage,
-  title,
-  leftContent,
-  hideSearch = false,
-  searchPlaceholder = "Search tickets, users...",
-  searchValue,
-  onSearchChange,
-  showShortcut = false,
-  actions,
-}: TopBarProps) {
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    INITIAL_NOTIFICATIONS,
-  );
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const unreadCount = notifications.filter((n) => n.unread).length;
-
+  title = "Dashboard",
+  compactTitle,
+}: {
+  title?: string;
+  compactTitle?: string;
+}) {
+  const desk = useDesk();
+  const tickets = useTickets(),
+    txns = useTransactions(),
+    now = useClock();
+  const [user] = useRecord("profile", profile);
+  const [read, mark] = useRecord<string[]>("read:" + desk.agent, []);
+  const [q, set] = useState(""),
+    [open, show] = useState("");
+  const input = useRef<HTMLInputElement>(null),
+    bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!notifOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setNotifOpen(false);
+    function keys(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape") {
+        input.current?.blur();
+        show("");
       }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setNotifOpen(false);
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    window.addEventListener("keydown", handleEscape);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        input.current?.focus();
+        show("search");
+      }
+    }
+    function outside(e: Event) {
+      if (!bar.current?.contains(e.target as Node)) show("");
+    }
+    document.addEventListener("keydown", keys);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      window.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("keydown", keys);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
     };
-  }, [notifOpen]);
-
-  const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
-  };
-
-  const markOneRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, unread: false } : n)),
-    );
-    setNotifOpen(false);
-  };
-
+  }, []);
+  const query = q.trim().toLowerCase();
+  const results = query
+    ? [
+        ...tickets.map((t) => [
+          "/tickets/" + t.id,
+          [t.id, t.submitter, t.issue, t.reference].join(" · "),
+        ]),
+        ...accounts.map((a) => [
+          "/investors?id=" + a.id,
+          a.name + " · " + a.id + " · " + a.role,
+        ]),
+        ...txns.map((t) => [
+          "/transactions/" + t.txnId,
+          t.txnId + " · " + t.utr + " · " + t.userName,
+        ]),
+        ...evidence.map((r) => [
+          "/investors?id=" + r.account,
+          [r.id, r.title, ...(r.refs || [])].join(" · "),
+        ]),
+        ...desk.chats.flatMap((c) => {
+          const url = "/conversations?id=" + c.id;
+          const title = [
+            "Chat",
+            accounts.find((a) => a.id === c.account)?.name,
+            c.id,
+          ].join(" · ");
+          return [
+            [url, title],
+            ...c.messages.flatMap((m) => {
+              const s = [
+                m.text,
+                m.attachment?.originalName,
+                m.attachment?.name,
+              ].join(" ");
+              const i = s.toLowerCase().indexOf(query);
+              return i < 0
+                ? []
+                : [
+                    [
+                      url + "&message=" + encodeURIComponent(m.id),
+                      title +
+                        " · " +
+                        s.slice(Math.max(0, i - 32), i + query.length + 48),
+                    ],
+                  ];
+            }),
+          ];
+        }),
+      ].filter(([, s]) => s.toLowerCase().includes(query))
+    : [];
+  const [failed] = useRecord<Record<string, boolean>>("reference-errors", {});
+  const cases = tickets
+    .filter(
+      (t) =>
+        t.stage !== "closed" &&
+        ((t.correction && t.correction.by !== desk.agent) ||
+          atRisk(t, now) ||
+          (t.status === "Escalated" && !t.accepted) ||
+          (t.creator && !t.sharedAt) ||
+          (t.followUp && t.followUp - now <= 3600000)),
+    )
+    .map((t) => ({ ...t, key: t.id + ":" + t.updated + ":" + atRisk(t, now) }));
+  const alerts = [
+    ...desk.chats.flatMap((c) =>
+      (c.transfers || [])
+        .filter((x) => x.from === desk.agent)
+        .map((x) => ({
+          key: c.id + x.at,
+          url: "/conversations?id=" + c.id,
+          id: "Transfer",
+          submitter: c.account,
+          status: x.to || "Unassigned",
+          issue: timeLabel(x.at),
+        })),
+    ),
+    ...desk.chats.filter(waiting).map((c) => ({
+      key: c.id + c.messages.at(-1)?.id,
+      url: "/conversations?id=" + c.id,
+      id: "Chat",
+      submitter: accounts.find((a) => a.id === c.account)?.name,
+      status:
+        "Needs reply · " + (c.sample ? "Sample" : age(now - waitingSince(c))),
+      issue: previewMessage(c.messages.at(-1)),
+    })),
+    ...cases.flatMap((t) => {
+      const actions: string[] = [];
+      if (t.correction && t.correction.by !== desk.agent)
+        actions.push("Review category correction");
+      if (t.creator && !t.sharedAt)
+        actions.push(failed[t.id] ? "Retry reference" : "Share reference");
+      if (t.followUp && t.followUp - now <= 3600000)
+        actions.push(t.followUp <= now ? "Update overdue" : "Update due soon");
+      if (atRisk(t, now))
+        actions.push(due(t) <= now ? "SLA breached" : "Review SLA");
+      if (t.status === "Escalated" && t.destination && !t.accepted)
+        actions.push(
+          t.destination === desk.team && desk.agent !== t.escalatedBy
+            ? "Accept handoff"
+            : "Track handoff",
+        );
+      return actions.map((status) => ({
+        ...t,
+        status,
+        key: t.key + status,
+        issue: [
+          t.issue,
+          t.destination,
+          age(now - (t.updated || t.opened || now)) + " since activity",
+          t.followUp ? "Update " + timeLabel(t.followUp) : "",
+          "SLA " + timeLabel(due(t)),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        url: status.includes("reference")
+          ? "/conversations?id=" + t.chatId
+          : "/tickets/" + t.id,
+      }));
+    }),
+  ];
+  const unread = alerts.filter((t) => !read.includes(t.key));
   return (
-    <header
-      className={`${className} relative z-30 flex flex-wrap items-center justify-between gap-4 border-b border-[#EAEEF3] bg-white px-6 py-4 lg:px-8`}
-    >
-      <div className="flex items-center gap-4">
-        {leftContent ?? (
-          <h1 className="text-[20px] font-semibold tracking-tight text-[#0F2A3F]">
-            {title}
-          </h1>
+    <header className="dashboard-topbar">
+      {desk.error && <small role="alert">{desk.error}</small>}
+      <h1 className={title === "Dashboard" ? "sr-only" : ""}>
+        {compactTitle ? (
+          <>
+            <span className="hidden md:inline">{title}</span>
+            <span className="md:hidden">{compactTitle}</span>
+          </>
+        ) : (
+          title
         )}
-      </div>
-
-      <div className="flex flex-1 flex-wrap items-center justify-end gap-3">
-        {actions}
-
-        {!hideSearch && (
-          <div className="topbar-search relative w-full max-w-[300px]">
-            <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A9AAB]"
-              strokeWidth={1.5}
-            />
-            <input
-              type="search"
-              value={searchValue}
-              onChange={
-                onSearchChange
-                  ? (e) => onSearchChange(e.target.value)
-                  : undefined
-              }
-              placeholder={searchPlaceholder}
-              className="h-10 w-full rounded-full border border-[#EAEEF3] bg-[#F6F9FC] pl-10 pr-12 text-[13px] text-[#0F2A3F] placeholder:text-[#8A9AAB] focus:border-[#2780C4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2780C4]/20"
-            />
-            {showShortcut && (
-              <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-[#EAEEF3] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#8A9AAB]">
-                ⌘K
-              </kbd>
-            )}
-          </div>
-        )}
-
-        {/* Notifications Bell + Popover */}
-        <div ref={containerRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setNotifOpen((prev) => !prev)}
-            aria-expanded={notifOpen}
-            aria-haspopup="true"
-            aria-label="Notifications"
-            className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-              notifOpen
-                ? "border-[#2780C4] bg-[#EAF3FB] text-[#2780C4]"
-                : "border-[#EAEEF3] bg-white text-[#5C7488] hover:bg-[#F6F9FC] hover:text-[#0F2A3F]"
-            }`}
-          >
-            <Bell className="h-4 w-4" strokeWidth={1.5} />
-            {unreadCount > 0 && (
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#2780C4] ring-2 ring-white" />
-            )}
-          </button>
-
-          {notifOpen && (
-            <div
-              className="absolute right-0 mt-3 w-[340px] overflow-hidden rounded-[24px] border border-[#EAEEF3] bg-white shadow-[0_12px_32px_rgba(15,42,63,0.12)] sm:w-[360px]"
-              role="region"
-              aria-label="Notifications"
-            >
-              <div className="flex items-center justify-between border-b border-[#EAEEF3] px-5 py-4">
-                <div className="flex items-center gap-2">
-                  <span className="text-[14px] font-semibold text-[#0F2A3F]">
-                    Notifications
-                  </span>
-                  {unreadCount > 0 && (
-                    <span className="rounded-full bg-[#EAF3FB] px-2 py-0.5 text-[10px] font-semibold text-[#2780C4]">
-                      {unreadCount} new
-                    </span>
-                  )}
-                </div>
-
-                {unreadCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={markAllRead}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2780C4] hover:underline cursor-pointer"
-                  >
-                    <CheckCheck className="h-3.5 w-3.5" />
-                    Mark all read
-                  </button>
-                )}
-              </div>
-
-              <ul className="divide-y divide-[#EAEEF3] max-h-[340px] overflow-y-auto">
-                {notifications.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <li key={item.id}>
-                      <Link
-                        href={item.href}
-                        onClick={() => markOneRead(item.id)}
-                        className={`flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-[#F6F9FC] ${
-                          item.unread ? "bg-[#F6F9FC]/60" : ""
-                        }`}
-                      >
-                        <div
-                          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${TONE_CLASSES[item.tone]}`}
-                        >
-                          <Icon className="h-4 w-4" strokeWidth={1.75} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[13px] font-medium text-[#0F2A3F]">
-                            {item.title}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#8A9AAB]">
-                            {item.meta}
-                          </p>
-                        </div>
-                        {item.unread && (
-                          <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#2780C4]" />
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <div className="border-t border-[#EAEEF3] bg-[#FCFCFD] px-5 py-3 text-center">
-                <Link
-                  href="/tickets"
-                  onClick={() => setNotifOpen(false)}
-                  className="text-[12px] font-semibold text-[#2780C4] hover:underline"
-                >
-                  View all ticket activity
-                </Link>
-              </div>
+      </h1>
+      <div className="toolbar" ref={bar}>
+        <div
+          className="topbar-search relative min-w-0 flex-1"
+          onKeyDown={(e) => {
+            if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+            const links = Array.from(
+              e.currentTarget.querySelectorAll<HTMLAnchorElement>(
+                "#workspace-results a",
+              ),
+            );
+            if (!links.length) return;
+            e.preventDefault();
+            const i = links.indexOf(
+              document.activeElement as HTMLAnchorElement,
+            );
+            if (i === 0 && e.key === "ArrowUp") input.current?.focus();
+            else
+              links[
+                e.key === "ArrowDown"
+                  ? (i + 1) % links.length
+                  : i < 0
+                    ? links.length - 1
+                    : i - 1
+              ].focus();
+          }}
+        >
+          <Search size={15} className="absolute left-3 top-3 text-slate-500" />
+          <input
+            ref={input}
+            aria-label="Search workspace"
+            type="search"
+            aria-controls={
+              open === "search" && query ? "workspace-results" : undefined
+            }
+            value={q}
+            onFocus={() => show("search")}
+            onChange={(e) => {
+              set(e.target.value);
+              show("search");
+            }}
+            className="control !rounded-full !pl-9 !pr-10"
+            placeholder="Search…"
+            title="Search tickets, users and payments"
+          />
+          <kbd className="absolute right-3 top-2 rounded p-1 text-xs text-slate-600">
+            ⌘K
+          </kbd>
+          <span className="sr-only" role="status">
+            {open === "search" && query
+              ? results.length + " results. Use arrow keys to navigate."
+              : ""}
+          </span>
+          {open === "search" && query && (
+            <div className="pop" id="workspace-results">
+              {results.length
+                ? results.map(([url, label]) => (
+                    <Link
+                      key={url + label}
+                      href={url}
+                      onClick={() => {
+                        set("");
+                        show("");
+                      }}
+                    >
+                      {label}
+                    </Link>
+                  ))
+                : "No matching records"}
             </div>
           )}
         </div>
-
+        {user.alerts && (
+          <div className="relative">
+            <button
+              aria-label="Notifications"
+              className="grid size-9 place-items-center rounded-full border border-slate-200"
+              aria-expanded={open === "bell"}
+              onClick={() => show(open === "bell" ? "" : "bell")}
+            >
+              <Bell size={16} />
+              {!!unread.length && (
+                <span className="absolute right-2 top-2 size-2 rounded-full bg-blue-500" />
+              )}
+            </button>
+            {open === "bell" && (
+              <div className="pop" role="region" aria-label="Notifications">
+                <div className="row between">
+                  <b>{unread.length} unread</b>
+                  <button
+                    className="text-link"
+                    onClick={() => mark(alerts.map((a) => a.key))}
+                  >
+                    Mark all read
+                  </button>
+                </div>
+                {Array.from(
+                  new Set(
+                    alerts.map((a) =>
+                      a.id === "Chat"
+                        ? "Reply"
+                        : a.id === "Transfer"
+                          ? "Transfers"
+                          : a.status,
+                    ),
+                  ),
+                ).map((group) => (
+                  <div key={group}>
+                    <strong>{group}</strong>
+                    {alerts
+                      .filter(
+                        (a) =>
+                          (a.id === "Chat"
+                            ? "Reply"
+                            : a.id === "Transfer"
+                              ? "Transfers"
+                              : a.status) === group,
+                      )
+                      .map((a) => (
+                        <Link
+                          key={a.key}
+                          href={a.url}
+                          onClick={() => {
+                            mark([...read, a.key]);
+                            show("");
+                          }}
+                        >
+                          {!read.includes(a.key) && "● "}
+                          {a.id} · {a.submitter} · {a.status}
+                          <br />
+                          {a.issue}
+                        </Link>
+                      ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <Link
           href="/admin"
-          className="topbar-profile flex shrink-0 items-center gap-2.5 rounded-full border border-[#EAEEF3] bg-white py-1 pl-1 pr-3.5 transition-colors hover:bg-[#F6F9FC]"
+          aria-label="Account settings"
+          className="topbar-profile row !flex-nowrap rounded-full border border-slate-200 px-2"
         >
-          {profileImage ? (
-            <Image
-              src={profileImage}
-              alt="Tilak Yadav"
-              width={30}
-              height={30}
-              className="rounded-full"
-            />
-          ) : (
-            <Avatar initials="TY" size="sm" variant="blue" />
-          )}
-          <span className="hidden text-[13px] font-medium text-[#0F2A3F] sm:inline">
-            Tilak Yadav
+          <b className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-700 text-xs text-white">
+            {(desk.agent || user.name)
+              .split(" ")
+              .map((w) => w[0])
+              .join("")
+              .slice(0, 2)}
+          </b>
+          <span className="truncate">
+            {desk.agent || user.name}
+            {desk.team && " · " + desk.team}
           </span>
         </Link>
       </div>

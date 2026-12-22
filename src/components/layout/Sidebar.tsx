@@ -1,6 +1,10 @@
 "use client";
 
 import React from "react";
+import { signOut } from "./Session";
+import { useDesk } from "@/lib/deskClient";
+import { waiting } from "@/lib/desk";
+import { useTickets } from "@/lib/ticketsStore";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -19,9 +23,14 @@ import {
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutGrid },
-  { label: "Tickets", href: "/tickets", icon: Ticket, badge: "142" },
-  { label: "Conversations", href: "/conversations", icon: MessageSquare },
-  { label: "Investors", href: "/investors", icon: Users },
+  {
+    label: "Conversations",
+    href: "/conversations",
+    icon: MessageSquare,
+    badge: true,
+  },
+  { label: "Tickets", href: "/tickets", icon: Ticket, badge: true },
+  { label: "Users", href: "/investors", icon: Users },
   { label: "Transactions", href: "/transactions", icon: ReceiptText },
   { label: "Reports", href: "/reports", icon: BarChart2 },
 ];
@@ -39,6 +48,11 @@ export function Sidebar({
   collapsed = false,
   onToggleCollapse,
 }: SidebarProps) {
+  const desk = useDesk();
+  const queue = desk.agent ? desk.chats.filter(waiting).length : 0;
+  const count = useTickets().filter(
+    (t) => desk.agent && t.stage !== "closed",
+  ).length;
   const pathname = usePathname();
 
   const isActive = (href: string) => {
@@ -57,16 +71,21 @@ export function Sidebar({
       )}
 
       <aside
-        className={`group/sidebar fixed inset-y-0 left-0 z-50 flex shrink-0 flex-col justify-between border-r border-[#EAEEF3] bg-white py-6 transition-all duration-200 ease-out lg:static lg:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        className={`group/sidebar fixed inset-y-0 left-0 z-50 flex shrink-0 flex-col justify-between border-r border-[#EAEEF3] bg-white py-6 transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
+          open ? "translate-x-0" : "invisible -translate-x-full lg:visible"
         } ${collapsed ? "w-[240px] px-4 lg:w-[76px] lg:px-3" : "w-[240px] px-4"}`}
+        id="workspace-nav"
+        role={open ? "dialog" : undefined}
+        aria-modal={open || undefined}
         aria-label="Primary Navigation"
       >
         <div>
           {/* Brand Logo + Hover Collapse/Expand Arrow */}
           <div
             className={`relative mb-10 flex items-center ${
-              collapsed ? "justify-between lg:justify-center" : "justify-between px-3"
+              collapsed
+                ? "justify-between lg:justify-center"
+                : "justify-between px-3"
             }`}
           >
             <Link
@@ -185,6 +204,7 @@ export function Sidebar({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   onClick={onClose}
                   title={collapsed ? item.label : undefined}
                   className={`group relative flex h-[39.5px] items-center rounded-[10px] font-[family-name:var(--font-inter)] text-[13px] font-medium tracking-[-0.006em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
@@ -211,14 +231,14 @@ export function Sidebar({
                     </span>
                   </span>
 
-                  {item.badge && (
+                  {item.badge && !!desk.agent && (
                     <>
                       <span
                         className={`rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#2780C4] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
                           collapsed ? "lg:hidden" : ""
                         }`}
                       >
-                        {item.badge}
+                        {item.href === "/tickets" ? count : queue}
                       </span>
                       {collapsed && (
                         <span
@@ -236,9 +256,9 @@ export function Sidebar({
 
         {/* Bottom Utility */}
         <div className="pt-4">
-          <Link
-            href="/admin"
-            onClick={onClose}
+          <button
+            type="button"
+            onClick={signOut}
             title={collapsed ? "Sign out" : undefined}
             className={`flex h-[39.5px] items-center gap-3 rounded-[10px] font-[family-name:var(--font-inter)] text-[13px] font-medium text-[#5C7488] transition-colors duration-150 hover:bg-[#FCEDED] hover:text-[#D14B4B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
               collapsed ? "px-3 lg:justify-center lg:px-0" : "px-3"
@@ -246,7 +266,7 @@ export function Sidebar({
           >
             <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span className={collapsed ? "lg:hidden" : ""}>Sign out</span>
-          </Link>
+          </button>
         </div>
       </aside>
     </>

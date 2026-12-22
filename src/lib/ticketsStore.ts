@@ -1,9 +1,12 @@
 "use client";
 
+import { useDesk } from "./deskClient";
+import { topics, type Topic } from "./supportTopics";
 import { useSyncExternalStore } from "react";
 
 export type TicketStage = "open" | "awaiting_txn" | "credited" | "closed";
-export type BadgeVariant = "urgent" | "pending" | "success" | "info" | "neutral";
+export type BadgeVariant =
+  "urgent" | "pending" | "success" | "info" | "neutral";
 export type ResolutionType =
   | "subscription_credit"
   | "agent_payout"
@@ -16,6 +19,9 @@ export interface ThreadMsg {
   sender: "user" | "agent";
   author: string;
   time: string;
+  at?: number;
+  kind?: "reference" | "resolution" | "update";
+  attachment?: { name: string; originalName?: string; url: string };
   text: string;
 }
 
@@ -45,9 +51,55 @@ export interface TicketItem {
   submitterEmail: string;
   tier: string;
   roleLabel: string;
+  topic?: Topic;
+  rewardEvent?: string;
+  reference?: string;
+  chatId?: string;
+  creator?: string;
+  delay?: string;
+  investigation?: string;
+  sharedAt?: number;
+  seenAt?: number;
+  escalatedBy?: string;
+  correction?: { by: string; topic: Topic; reference: string; reason: string };
+
+  closures?: number[];
+  resolvedBy?: string;
+  outcomes?: string[];
+  deadlines?: { at: number; due: number }[];
+  verifiedAt?: number;
+  verifiedBy?: string;
+  checks?: string[];
+  reopens?: number[];
+  resolvedOnTime?: boolean[];
+  commitments?: { due: number; done?: number }[];
+  outcome?: string;
+
+  owner?: string;
+  priority?: string;
+  updated?: number;
+  opened?: number;
+  closedAt?: number;
+  deadline?: number;
+  followUp?: number;
+  lastReply?: string;
+  destination?: string;
+  accepted?: boolean;
+  acceptedAt?: number;
+  acceptedBy?: string;
+  revision?: string;
+  deliveries?: { id: string; sent: number; seen?: number }[];
+  comparison?: {
+    receipt: string;
+    amount: string;
+    date: string;
+    exception: string;
+    record: string;
+  };
+  reason?: string;
   issue: string;
   origin: string;
-  originType: "user" | "agent" | "field" | "email";
+  originType: "user" | "agent" | "field" | "email" | "chat";
   createdAt: string;
   status: string;
   statusVariant: BadgeVariant;
@@ -87,7 +139,7 @@ export const INITIAL_TICKETS: TicketItem[] = [
     origin: "User App",
     originType: "user",
     createdAt: "15 Dec 2026",
-    status: "SLA Risk",
+    status: "Open",
     statusVariant: "urgent",
     stage: "open",
     resolutionType: "subscription_credit",
@@ -121,7 +173,12 @@ export const INITIAL_TICKETS: TicketItem[] = [
       },
     ],
     activityLog: [
-      { id: "a1", title: "Ticket Created", meta: "09:15 AM • via User App", active: true },
+      {
+        id: "a1",
+        title: "Ticket Created",
+        meta: "09:15 AM • via User App",
+        active: true,
+      },
       { id: "a2", title: "SLA Alert", meta: "09:17 AM • Automated" },
       { id: "a3", title: "Support Assignment", meta: "09:30 AM • Ram Varma" },
     ],
@@ -195,7 +252,12 @@ export const INITIAL_TICKETS: TicketItem[] = [
       },
     ],
     activityLog: [
-      { id: "a1", title: "Ticket Created", meta: "10:05 AM • via Agent App", active: true },
+      {
+        id: "a1",
+        title: "Ticket Created",
+        meta: "10:05 AM • via Agent App",
+        active: true,
+      },
       { id: "a2", title: "Support Assignment", meta: "10:10 AM • Ram Varma" },
     ],
     emailThread: [
@@ -223,7 +285,7 @@ export const INITIAL_TICKETS: TicketItem[] = [
     origin: "Field Officer",
     originType: "field",
     createdAt: "14 Dec 2026",
-    status: "SLA Risk",
+    status: "Open",
     statusVariant: "urgent",
     stage: "open",
     resolutionType: "field_payment",
@@ -259,7 +321,12 @@ export const INITIAL_TICKETS: TicketItem[] = [
       },
     ],
     activityLog: [
-      { id: "a1", title: "Ticket Created", meta: "11:20 AM • via Field Officer", active: true },
+      {
+        id: "a1",
+        title: "Ticket Created",
+        meta: "11:20 AM • via Field Officer",
+        active: true,
+      },
       { id: "a2", title: "Escalated to Tech", meta: "11:25 AM • Ram Varma" },
     ],
     emailThread: [
@@ -269,7 +336,8 @@ export const INITIAL_TICKETS: TicketItem[] = [
         fromName: "Cody Fisher",
         fromEmail: "cody.fisher@gmail.com",
         toEmail: "support@greenlandcapital.in",
-        subject: "Payment link #PAY-7731 paid by user, still Pending on FO dashboard",
+        subject:
+          "Payment link #PAY-7731 paid by user, still Pending on FO dashboard",
         time: "14 Dec 2026 • 11:18 AM",
         body: "Hi Team,\n\nI generated payment link #PAY-7731 (₹12,000) during my field visit. The user completed the UPI payment in front of me, but my Field Officer dashboard still shows Pending.\n\nPlease sync the callback.\n\nCody Fisher (GLC-FO-084)",
       },
@@ -313,7 +381,12 @@ export const INITIAL_TICKETS: TicketItem[] = [
       },
     ],
     activityLog: [
-      { id: "a1", title: "Ticket Created", meta: "09:40 AM • via User App", active: true },
+      {
+        id: "a1",
+        title: "Ticket Created",
+        meta: "09:40 AM • via User App",
+        active: true,
+      },
     ],
     emailThread: [
       {
@@ -348,12 +421,10 @@ export const INITIAL_TICKETS: TicketItem[] = [
     slaRisk: false,
     txnId: "",
     creditsBalance: 120,
-    creditsToGrant: 30,
+    creditsToGrant: 0,
     metric1Label: "APPROVED FARMLANDS",
     metric1Value: "6 Plots",
-    suggestedReplies: [
-      "We've verified your GLC farmland approval and credited +30 credits to your Agent App wallet.",
-    ],
+    suggestedReplies: [topics.credits.reply],
     action1: "Credit Approved Farmland Points",
     action2: "View GLC Approval Log",
     messages: [
@@ -366,7 +437,12 @@ export const INITIAL_TICKETS: TicketItem[] = [
       },
     ],
     activityLog: [
-      { id: "a1", title: "Ticket Created", meta: "08:55 AM • via Agent App", active: true },
+      {
+        id: "a1",
+        title: "Ticket Created",
+        meta: "08:55 AM • via Agent App",
+        active: true,
+      },
     ],
     emailThread: [
       {
@@ -403,10 +479,18 @@ function readTickets(): TicketItem[] {
 function writeTickets(next: TicketItem[]) {
   if (typeof window === "undefined") return;
   const serialized = JSON.stringify(next);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+  } catch {
+    window.alert(
+      "Ticket not saved. Check browser storage or free space and retry.",
+    );
+    return false;
+  }
   cachedRaw = serialized;
   cachedTickets = next;
-  window.localStorage.setItem(STORAGE_KEY, serialized);
   window.dispatchEvent(new Event(CHANGE_EVENT));
+  return true;
 }
 
 function subscribe(callback: () => void) {
@@ -419,399 +503,22 @@ function subscribe(callback: () => void) {
 }
 
 export function useTickets(): TicketItem[] {
-  return useSyncExternalStore(subscribe, readTickets, () => INITIAL_TICKETS);
+  const local = useSyncExternalStore(
+    subscribe,
+    readTickets,
+    () => INITIAL_TICKETS,
+  );
+  const { tickets, version } = useDesk();
+  return version === -1 ? local : tickets;
 }
 
 export function updateTicket(
   ticketId: string,
-  updater: (t: TicketItem) => TicketItem
+  updater: (t: TicketItem) => TicketItem,
 ) {
   const current = readTickets();
-  const next = current.map((t) => (t.id === ticketId ? updater(t) : t));
-  writeTickets(next);
-}
-
-export function addTicketMessage(ticketId: string, text: string) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    messages: [
-      ...t.messages,
-      {
-        id: `m-${Date.now()}`,
-        sender: "agent",
-        author: "Support (You)",
-        time: "Just now",
-        text,
-      },
-    ],
-  }));
-}
-
-export function requestTxnIdAction(
-  ticketId: string,
-  subject: string,
-  body: string
-) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    stage: "awaiting_txn",
-    status: "Awaiting TXN ID",
-    statusVariant: "pending",
-    messages: [
-      ...t.messages,
-      {
-        id: `m-${Date.now()}`,
-        sender: "agent",
-        author: "Support (You) • Email Sent",
-        time: "Just now",
-        text: `[Email: ${subject}]\n${body}`,
-      },
-    ],
-    emailThread: [
-      ...(t.emailThread || []),
-      {
-        id: `em-${Date.now()}`,
-        direction: "outbound",
-        fromName: "GLC Support",
-        fromEmail: "support@greenlandcapital.in",
-        toEmail: t.submitterEmail,
-        subject,
-        time: "Just now",
-        body,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: "Requested Transaction ID",
-        meta: "Just now • Email Template sent",
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
-}
-
-export function approveAndCreditAction(
-  ticketId: string,
-  txnId: string,
-  creditsToAdd: number
-) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    stage: "credited",
-    status: "Approved & Credited",
-    statusVariant: "info",
-    txnId,
-    creditsBalance: t.creditsBalance + creditsToAdd,
-    slaRisk: false,
-    messages: [
-      ...t.messages,
-      {
-        id: `m-${Date.now()}`,
-        sender: "agent",
-        author: "Support (You)",
-        time: "Just now",
-        text: `Transaction ${txnId} verified and approved. +${creditsToAdd} credits have been added to your ${t.roleLabel} wallet.`,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: `Verified TXN ${txnId} • +${creditsToAdd} Credits`,
-        meta: "Just now • Approved by Support",
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
-}
-
-export function verifyAgentPayoutAction(ticketId: string, utrId: string) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    stage: "credited",
-    status: "Bank Payout Settled",
-    statusVariant: "info",
-    txnId: utrId,
-    slaRisk: false,
-    messages: [
-      ...t.messages,
-      {
-        id: `m-${Date.now()}`,
-        sender: "agent",
-        author: "Support (You)",
-        time: "Just now",
-        text: `IMPS settlement UTR ${utrId} verified (${t.payoutAmount || "₹18,500"}). The bank payout has been settled to your registered bank account.`,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: `Verified Bank UTR ${utrId} • Payout Settled`,
-        meta: "Just now • Settled by Support",
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
-}
-
-export function refundDocCreditsAction(
-  ticketId: string,
-  refId: string,
-  creditsToRefund: number
-) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    stage: "credited",
-    status: "Credits Refunded",
-    statusVariant: "info",
-    txnId: refId,
-    creditsBalance: t.creditsBalance + creditsToRefund,
-    slaRisk: false,
-    messages: [
-      ...t.messages,
-      {
-        id: `m-${Date.now()}`,
-        sender: "agent",
-        author: "Support (You)",
-        time: "Just now",
-        text: `Document unlock failure verified (${refId}). +${creditsToRefund} deducted credits have been refunded to your User App wallet and document access restored.`,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: `Refunded +${creditsToRefund} Credits • Ref ${refId}`,
-        meta: "Just now • Restored by Support",
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
-}
-
-export function verifyAndSyncFieldPaymentAction(
-  ticketId: string,
-  txnId: string
-) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    stage: "credited",
-    status: "Paid & Synced on FO",
-    statusVariant: "info",
-    txnId,
-    linkStatus: "Paid / Synced",
-    slaRisk: false,
-    messages: [
-      ...t.messages,
-      {
-        id: `m-${Date.now()}`,
-        sender: "agent",
-        author: "Support (You)",
-        time: "Just now",
-        text: `Transaction ${txnId} verified for link ${t.metric1Value} (${t.paymentAmount || "₹12,000"}). Field Officer dashboard status has been synced from Pending to Paid.`,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: `Verified TXN ${txnId} • FO Dashboard Synced`,
-        meta: "Just now • Marked Paid by Support",
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
-}
-
-export function addManualTicketAction(params: {
-  submitter: string;
-  submitterInitials: string;
-  submitterId: string;
-  role: "User" | "Agent" | "Field Officer";
-  categoryLabel: string;
-  description: string;
-}) {
-  const newId = `TKT-${Math.floor(8910 + Math.random() * 80)}`;
-  const originType =
-    params.role === "Agent"
-      ? "agent"
-      : params.role === "Field Officer"
-      ? "field"
-      : "user";
-  const origin =
-    params.role === "Agent"
-      ? "Agent App"
-      : params.role === "Field Officer"
-      ? "Field Officer"
-      : "User App";
-
-  const newTicket: TicketItem = {
-    id: newId,
-    submitter: params.submitter,
-    submitterInitials: params.submitterInitials,
-    submitterId: `ID: ${params.submitterId}`,
-    submitterEmail: `${params.submitter
-      .toLowerCase()
-      .replace(/[^a-z]+/g, ".")
-      .replace(/^\.|\.$/g, "")}@gmail.com`,
-    tier: params.role,
-    roleLabel: origin,
-    issue: params.description.trim() || `${params.categoryLabel} support request`,
-    origin,
-    originType,
-    createdAt: new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }),
-    status: "Open",
-    statusVariant: "info",
-    stage: "open",
-    resolutionType:
-      originType === "field"
-        ? "field_payment"
-        : originType === "agent"
-        ? params.categoryLabel.toLowerCase().includes("payout") ||
-          params.description.toLowerCase().includes("bank")
-          ? "agent_payout"
-          : "agent_farmland_credits"
-        : params.description.toLowerCase().includes("pdf") ||
-          params.description.toLowerCase().includes("unlock") ||
-          params.description.toLowerCase().includes("refund")
-        ? "doc_refund"
-        : "subscription_credit",
-    category: originType === "field" ? "tech" : "ops",
-    slaRisk: false,
-    txnId: "",
-    creditsBalance: 0,
-    creditsToGrant: 50,
-    metric1Label: originType === "field" ? "PAYMENT LINK" : "PLAN / PLOTS",
-    metric1Value: originType === "field" ? "#PAY-NEW" : "Pro Plan",
-    suggestedReplies: [
-      "Thank you for reaching out. Could you share your Transaction ID / UTR so we can verify and resolve this?",
-    ],
-    action1: "Verify & Resolve",
-    action2: "View Account Log",
-    messages: [
-      {
-        id: `m-${Date.now()}`,
-        sender: "user",
-        author: params.role,
-        time: "Just now",
-        text: params.description.trim() || `${params.categoryLabel} issue logged manually.`,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: "Manual Ticket Created",
-        meta: `Just now • Logged for ${origin}`,
-        active: true,
-      },
-    ],
-    emailThread: [],
-  };
-
-  const current = readTickets();
-  writeTickets([newTicket, ...current]);
-  return newId;
-}
-
-export function closeTicketWithEmailAction(
-  ticketId: string,
-  subject: string,
-  body: string
-) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    stage: "closed",
-    status: "Closed",
-    statusVariant: "success",
-    slaRisk: false,
-    messages: [
-      ...t.messages,
-      {
-        id: `m-${Date.now()}`,
-        sender: "agent",
-        author: "Support (You) • Closure Email Sent",
-        time: "Just now",
-        text: `[Email: ${subject}]\n${body}`,
-      },
-    ],
-    emailThread: [
-      ...(t.emailThread || []),
-      {
-        id: `em-${Date.now()}`,
-        direction: "outbound",
-        fromName: "GLC Support",
-        fromEmail: "support@greenlandcapital.in",
-        toEmail: t.submitterEmail,
-        subject,
-        time: "Just now",
-        body,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: "Ticket Closed • Confirmation Emailed",
-        meta: "Just now • Resolution completed",
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
-}
-
-export function reopenTicketAction(ticketId: string) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    stage: "open",
-    status: "Reopened",
-    statusVariant: "pending",
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: "Ticket Reopened",
-        meta: "Just now • Reopened by Support",
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
-}
-
-export function sendEmailReplyAction(
-  ticketId: string,
-  subject: string,
-  body: string
-) {
-  updateTicket(ticketId, (t) => ({
-    ...t,
-    emailThread: [
-      ...(t.emailThread || []),
-      {
-        id: `em-${Date.now()}`,
-        direction: "outbound",
-        fromName: "GLC Support",
-        fromEmail: "support@greenlandcapital.in",
-        toEmail: t.submitterEmail,
-        subject,
-        time: "Just now",
-        body,
-      },
-    ],
-    activityLog: [
-      {
-        id: `a-${Date.now()}`,
-        title: "Email Reply Sent",
-        meta: `Just now • To ${t.submitterEmail}`,
-        active: true,
-      },
-      ...t.activityLog.map((a) => ({ ...a, active: false })),
-    ],
-  }));
+  const next = current.map((t) =>
+    t.id === ticketId ? { ...updater(t), updated: Date.now() } : t,
+  );
+  return writeTickets(next);
 }

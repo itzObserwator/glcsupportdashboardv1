@@ -2,6 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { useScheduledReport } from "@/lib/reports";
 import { Menu } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 
@@ -34,8 +35,53 @@ export function AppShell({
   children,
   bgClass = "bg-[#F6F9FC]",
 }: AppShellProps) {
+  useScheduledReport();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (!sidebarOpen) return;
+    const menu = document.getElementById("workspace-nav");
+    const button = trigger.current;
+    if (!menu) return;
+    const desktop = window.matchMedia("(min-width:1024px)");
+    const close = () => setSidebarOpen(false);
+    const frame = requestAnimationFrame(() =>
+      menu
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Close navigation menu"]',
+        )
+        ?.focus({ preventScroll: true }),
+    );
+    function keyboard(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = Array.from(
+        menu!.querySelectorAll<HTMLElement>("a[href],button:not(:disabled)"),
+      ).filter((el) => el.getClientRects().length);
+      const first = items[0],
+        last = items.at(-1);
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    }
+    desktop.addEventListener("change", close);
+    document.addEventListener("keydown", keyboard);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", keyboard);
+      desktop.removeEventListener("change", close);
+      button?.focus();
+    };
+  }, [sidebarOpen]);
   const collapsed = useSyncExternalStore(
     subscribe,
     getSnapshot,
@@ -49,9 +95,7 @@ export function AppShell({
   };
 
   return (
-    <div
-      className={`flex min-h-screen w-full overflow-x-hidden ${pathname === "/" ? "dashboard-shell" : ""} ${bgClass}`}
-    >
+    <div className={`flex min-h-screen w-full dashboard-shell ${bgClass}`}>
       <Sidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -59,13 +103,16 @@ export function AppShell({
         onToggleCollapse={toggleCollapse}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div inert={sidebarOpen} className="flex min-w-0 flex-1 flex-col">
         {/* Mobile Top Bar */}
-        <div className="flex h-14 items-center justify-between border-b border-[#EAEEF3] bg-white px-4 lg:hidden">
+        <div className="mobile-nav sticky top-0 z-40 flex h-14 items-center justify-between border-b border-[#EAEEF3] bg-white px-4 lg:hidden">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
             className="inline-flex items-center gap-2 rounded-lg p-2 text-[#0F2A3F] hover:bg-[#F6F9FC]"
+            ref={trigger}
+            aria-controls="workspace-nav"
+            aria-expanded={sidebarOpen}
             aria-label="Open navigation menu"
           >
             <Menu className="h-5 w-5" strokeWidth={1.5} />

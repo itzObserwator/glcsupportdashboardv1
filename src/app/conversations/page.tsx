@@ -1,424 +1,667 @@
 "use client";
-
-import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { accounts, areas } from "@/lib/accounts";
+import { act, useDesk } from "@/lib/deskClient";
 import {
-  Phone,
-  MoreVertical,
-  Paperclip,
-  Smile,
-  Send,
-  AlertTriangle,
-  Clock,
-  Check,
-} from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
+  type Chat,
+  previewMessage,
+  age,
+  waiting,
+  waitingSince,
+  stateOf,
+  referenceText,
+  teams,
+} from "@/lib/desk";
+import { topics, topicKeys } from "@/lib/supportTopics";
+import { stamp, useClock, useRecord } from "@/lib/workspace";
 import { TopBar } from "@/components/layout/TopBar";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
-import { CreateManualTicketModal } from "@/components/tickets/CreateManualTicketModal";
-
-interface QueueChat {
-  id: string;
-  name: string;
-  fullName: string;
-  initials: string;
-  preview: string;
-  time: string;
-  waiting?: boolean;
-  tier: string;
-  joined: string;
-  kyc: string;
-  escrow: string;
-  subjectCode: string;
-  subjectMeta: string;
-  blocker: string;
-}
-
-const QUEUE_CHATS: QueueChat[] = [
-  {
-    id: "arjun",
-    name: "Arjun V.",
-    fullName: "Arjun Viswanathan",
-    initials: "AV",
-    preview: "Reviewing the Q3 yield d...",
-    time: "2m ago",
-    tier: "Tier 1 User",
-    joined: "Joined 2021",
-    kyc: "VERIFIED",
-    escrow: "₹0.00",
-    subjectCode: "GLC-SOS-12",
-    subjectMeta: "Medchal Zone • 2 Acres",
-    blocker: "Pending Initial Fee Collection",
-  },
-  {
-    id: "samantha",
-    name: "Samantha L.",
-    fullName: "Samantha Luthra",
-    initials: "SL",
-    preview: "Need assistance with tax...",
-    time: "Waiting",
-    waiting: true,
-    tier: "Platinum Fractional",
-    joined: "Joined 2022",
-    kyc: "VERIFIED",
-    escrow: "₹12.5 L",
-    subjectCode: "GLC-SOS-19",
-    subjectMeta: "Vikarabad • 4 Acres",
-    blocker: "TDS Certificate Requested",
-  },
-  {
-    id: "david",
-    name: "David W.",
-    fullName: "David Wilson",
-    initials: "DW",
-    preview: "Thanks for the update.",
-    time: "1h ago",
-    tier: "Silver Tier",
-    joined: "Joined 2024",
-    kyc: "VERIFIED",
-    escrow: "₹5.0 L",
-    subjectCode: "GLC-SOS-07",
-    subjectMeta: "Shadnagar • 1.5 Acres",
-    blocker: "No Active Blockers",
-  },
-];
-
-interface ChatMsg {
-  id: string;
-  sender: "agent" | "user";
-  author: string;
-  time: string;
-  text: string;
-}
-
-const INITIAL_THREAD: ChatMsg[] = [
-  {
-    id: "c1",
-    sender: "agent",
-    author: "You",
-    time: "10:43 AM",
-    text: "Hello Arjun, I noticed you were looking at the Q3 yield documents for the Central Valley plot. How can I assist you today?",
-  },
-  {
-    id: "c2",
-    sender: "user",
-    author: "Arjun",
-    time: "10:45 AM",
-    text: "Hi. Yes, I'm reviewing the water rights section. The projected allocation seems lower than what we discussed last quarter. Is there a drought contingency plan documented here?",
-  },
-  {
-    id: "c3",
-    sender: "agent",
-    author: "You",
-    time: "10:48 AM",
-    text: "Excellent question. The baseline allocation has been adjusted per the new state regulations, but we do have a robust contingency plan. I'm pulling up the specific addendum for you now.",
-  },
-];
-
-export default function ConversationsPage() {
-  const [selectedId, setSelectedId] = useState("arjun");
-  const [messages, setMessages] = useState<ChatMsg[]>(INITIAL_THREAD);
-  const [reply, setReply] = useState("");
-  const [resolved, setResolved] = useState(false);
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-
-  const activeChat =
-    QUEUE_CHATS.find((c) => c.id === selectedId) || QUEUE_CHATS[0];
-
-  const sendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reply.trim()) return;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `c-${Date.now()}`,
-        sender: "agent",
-        author: "You",
-        time: "Just now",
-        text: reply.trim(),
-      },
-    ]);
-    setReply("");
-  };
-
+import { AppShell } from "@/components/layout/AppShell";
+import { Thread } from "@/components/tickets/Thread";
+import { TopicGuide } from "@/components/tickets/SupportReview";
+import { AccountContext } from "@/components/tickets/AccountContext";
+import { Reopen } from "@/components/tickets/Reopen";
+import { RaiseTicket } from "@/components/tickets/RaiseTicket";
+const name = (c: Chat) => accounts.find((a) => a.id === c.account)!.name;
+export default function Conversations() {
+  const d = useDesk(),
+    params = useSearchParams(),
+    router = useRouter(),
+    now = useClock();
+  const id = params.get("id"),
+    filter = params.get("queue") || (id ? "All" : "Open"),
+    account = params.get("account"),
+    area = params.get("area"),
+    ref = params.get("ref");
+  const [search, searchFor] = useState(params.get("q") || ""),
+    order = params.get("order") || "Longest waiting";
+  const [seen] = useRecord<Record<string, string>>("chat-seen:" + d.agent, {});
+  function url(fields: Record<string, string>) {
+    const p = new URLSearchParams(params);
+    if (search) p.set("q", search);
+    else p.delete("q");
+    for (const [k, v] of Object.entries(fields))
+      if (v) p.set(k, v);
+      else p.delete(k);
+    return "/conversations?" + p;
+  }
+  function change(k: string, v: string) {
+    router.replace(url({ [k]: v, id: "" }), { scroll: false });
+  }
+  const ticket = (c: Chat) => d.tickets.find((t) => t.chatId === c.id);
+  const list = d.chats
+    .filter(
+      (c) =>
+        (!params.get("from") || c.opened >= Number(params.get("from"))) &&
+        (!params.get("to") || c.opened <= Number(params.get("to"))) &&
+        (!params.get("owner") ||
+          (c.owner || "Unassigned") === params.get("owner")) &&
+        (!account || c.account === account) &&
+        (!area || c.topic === area) &&
+        [
+          name(c),
+          c.account,
+          c.id,
+          ticket(c)?.id,
+          ...c.messages.flatMap((m) => [
+            m.text,
+            m.attachment?.originalName,
+            m.attachment?.name,
+          ]),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.toLowerCase()) &&
+        (filter === "All" ||
+          (filter === "Resolved in chat" && !!c.closed && !ticket(c)) ||
+          (filter === "Converted" && !!ticket(c)) ||
+          (filter === "Unshared" && ticket(c) && !ticket(c)?.sharedAt) ||
+          (filter === "Open" && !c.closed) ||
+          (filter === "Needs reply" && waiting(c)) ||
+          (filter === "Mine" && c.owner === d.agent && !c.closed) ||
+          (filter === "Unassigned" && !c.owner && !c.closed) ||
+          filter === stateOf(c, ticket(c))),
+    )
+    .sort((a, b) =>
+      order === "Latest activity"
+        ? (b.messages.at(-1)?.at || 0) - (a.messages.at(-1)?.at || 0)
+        : Number(waiting(b)) - Number(waiting(a)) ||
+          waitingSince(a) - waitingSince(b),
+    );
+  const c = id ? d.chats.find((x) => x.id === id) : undefined;
   return (
-    <AppShell bgClass="bg-[#F3F4F6]">
-      <TopBar
-        title="Conversations"
-        actions={
-          <div className="hidden items-center gap-4 text-[12px] text-[#58624B] xl:flex">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#EAEEF3] bg-[#F6F9FC] px-3.5 py-1.5 font-medium text-[#2D3622]">
-              <span className="h-2 w-2 rounded-full bg-[#2780C4]" />
-              Available for Live Routing
-            </span>
-            <span>
-              Queue: <strong className="text-[#1F2937]">8 Waiting</strong>
-            </span>
-            <span>
-              Avg TAT: <strong className="text-[#1F2937]">1m 45s</strong>
-            </span>
-          </div>
-        }
-      />
-      <div className="flex w-full flex-col gap-6 p-6 lg:p-8">
-
-        {/* 3-Pane Workspace */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Pane 1: Active Queue */}
-          <aside className="flex flex-col rounded-[32px] border border-white bg-white/80 p-6 shadow-[0_4px_20px_rgba(0,0,0,0.03)] backdrop-blur-xl lg:col-span-4 xl:col-span-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-[#1F2937]">
-                Active Queue
-              </h2>
+    <AppShell>
+      <TopBar title="Conversations" />
+      <div className="workspace">
+        {d.version === -1 && (
+          <Link href="/admin" className="detail">
+            Read-only preview · Set up your support lead password to manage
+            chats →
+          </Link>
+        )}
+        <div className="chat-layout">
+          <aside className={"panel stack inbox " + (c ? "max-md:hidden" : "")}>
+            <div className="row between">
+              <h2>Inbox · {list.length}</h2>
+              <Link
+                className="text-link"
+                href="/conversations"
+                onClick={() => searchFor("")}
+              >
+                Reset
+              </Link>
             </div>
-
-            <div className="mt-5 space-y-2.5">
-              {QUEUE_CHATS.map((chat) => {
-                const active = chat.id === selectedId;
-                return (
-                  <button
-                    key={chat.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(chat.id);
-                      setResolved(false);
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors cursor-pointer ${
-                      active
-                        ? "bg-[#EAF3FB] ring-1 ring-[#2780C4]/25"
-                        : "hover:bg-white"
-                    }`}
-                  >
-                    <Avatar
-                      initials={chat.initials}
-                      size="md"
-                      variant={active ? "blue" : "slate"}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[13px] font-semibold text-[#1F2937]">
-                          {chat.name}
-                        </span>
-                        <span
-                          className={`shrink-0 text-[11px] font-medium ${
-                            chat.waiting
-                              ? "text-[#D14B4B]"
-                              : active
-                              ? "text-[#2780C4]"
-                              : "text-[#64748B]"
-                          }`}
-                        >
-                          {chat.waiting ? "• Waiting" : chat.time}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 truncate text-[12px] text-[#64748B]">
-                        {chat.preview}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-
-          {/* Pane 2: Center Chat Workspace */}
-          <section className="flex min-h-[640px] flex-col overflow-hidden rounded-[32px] border border-[#E5E2DE] bg-white shadow-[0_4px_20px_rgba(0,0,0,0.03)] lg:col-span-8 xl:col-span-6">
-            {/* Chat Header */}
-            <div className="flex items-center justify-between border-b border-[#E5E2DE] px-6 py-5">
-              <div className="flex items-center gap-3">
-                <Avatar initials={activeChat.initials} size="lg" variant="blue" />
-                <div>
-                  <h2 className="text-[16px] font-semibold text-[#1F2937]">
-                    {activeChat.fullName}
-                  </h2>
-                  <p className="text-[12px] text-[#64748B]">
-                    {activeChat.tier} • {activeChat.joined}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E5E2DE] text-[#454840] hover:bg-[#FAFAFA]"
-                  aria-label="Call user"
-                >
-                  <Phone className="h-4 w-4" strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E5E2DE] text-[#454840] hover:bg-[#FAFAFA]"
-                  aria-label="More options"
-                >
-                  <MoreVertical className="h-4 w-4" strokeWidth={1.5} />
-                </button>
-              </div>
-            </div>
-
-            {/* Messages */}
-            <div className="flex-1 space-y-5 overflow-y-auto bg-[#FAFAFA] p-6">
-              <div className="flex justify-center">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAEEF3] px-3.5 py-1 text-[11px] font-medium text-[#5C7488]">
-                  <Clock className="h-3 w-3" />
-                  Chat started at 10:42 AM PST
-                </span>
-              </div>
-
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex flex-col ${
-                    m.sender === "agent" ? "items-end" : "items-start"
-                  }`}
-                >
-                  <span className="mb-1 px-2 text-[11px] text-[#64748B]">
-                    {m.author} • {m.time}
-                  </span>
-                  <div
-                    className={`flex items-end gap-2.5 ${
-                      m.sender === "agent" ? "flex-row" : "flex-row-reverse"
-                    }`}
-                  >
-                    <div
-                      className={`max-w-[340px] rounded-[20px] px-4 py-3 text-[13px] leading-relaxed ${
-                        m.sender === "agent"
-                          ? "border border-[#E5E2DE] bg-[#F0EDEA] text-[#1F2937]"
-                          : "bg-[#00629E] text-white"
-                      }`}
-                    >
-                      {m.text}
-                    </div>
-                    <Avatar
-                      initials={m.sender === "agent" ? "RM" : activeChat.initials}
-                      size="sm"
-                      variant={m.sender === "agent" ? "dark" : "blue"}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Composer */}
-            <form
-              onSubmit={sendMessage}
-              className="flex items-center gap-3 border-t border-[#E5E2DE] bg-white p-5"
+            {account && (
+              <small>
+                {account} {ref && " · " + ref}
+              </small>
+            )}
+            {(params.get("owner") || params.get("from")) && (
+              <small>
+                {params.get("owner") || "All owners"} ·{" "}
+                {params.get("from") && stamp(Number(params.get("from")))} –{" "}
+                {params.get("to") && stamp(Number(params.get("to")))}
+              </small>
+            )}
+            <input
+              className="control"
+              aria-label="Search inbox"
+              placeholder="Search conversations"
+              value={search}
+              onChange={(e) => {
+                searchFor(e.target.value);
+                if (id) change("id", "");
+              }}
+            />
+            <select
+              aria-label="Queue"
+              className="control"
+              value={filter}
+              onChange={(e) => change("queue", e.target.value)}
             >
-              <button
-                type="button"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F0EDEA] text-[#454840] hover:bg-[#E5E2DE]"
-                aria-label="Attach file"
-              >
-                <Paperclip className="h-4 w-4" strokeWidth={1.5} />
-              </button>
-              <div className="flex flex-1 items-center rounded-2xl bg-[#F0EDEA] px-4 py-2.5">
-                <input
-                  type="text"
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  placeholder="Type your response..."
-                  className="flex-1 bg-transparent text-[13px] text-[#1F2937] placeholder:text-[#76786F] focus:outline-none"
-                />
-                <Smile className="h-4 w-4 text-[#58624B]" />
-              </div>
-              <button
-                type="submit"
-                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#00629E] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#2780C4] cursor-pointer"
-              >
-                <span>Send</span>
-                <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </button>
-            </form>
-          </section>
+              {[
+                "Open",
+                "Needs reply",
+                "Mine",
+                "Unassigned",
+                "Waiting",
+                "Active",
+                "Awaiting customer",
+                "Ticket raised",
+                "Resolved",
+                "Closed · rejected",
+                "Resolved in chat",
+                "Converted",
+                "Unshared",
+                "All",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter support area"
+              className="control"
+              value={area || ""}
+              onChange={(e) => change("area", e.target.value)}
+            >
+              <option value="">All support areas</option>
+              {topicKeys.map((k) => (
+                <option key={k} value={k}>
+                  {topics[k].label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Sort chats"
+              className="control"
+              value={order}
+              onChange={(e) => change("order", e.target.value)}
+            >
+              <option>Longest waiting</option>
+              <option>Latest activity</option>
+            </select>
+            {!list.length && (
+              <p>
+                {d.version ? "No matching conversations." : "Loading inbox…"}
+              </p>
+            )}
+            {list.map((x) => {
+              const m = x.messages.at(-1)!,
+                t = ticket(x);
+              return (
+                <Link
+                  key={x.id}
+                  href={url({
+                    id: x.id,
+                    queue: filter,
+                  })}
+                  scroll={false}
 
-          {/* Pane 3: Live Investor Context */}
-          <aside className="flex flex-col justify-between rounded-[32px] border border-black/5 bg-white p-6 shadow-[0_4px_20px_rgba(0,0,0,0.03)] lg:col-span-12 xl:col-span-3">
-            <div>
-              <h2 className="border-b border-black/5 pb-4 text-[15px] font-semibold text-[#1F2937]">
-                Live User Context
-              </h2>
-
-              <div className="mt-5 space-y-4 text-[13px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[#64748B]">Tier</span>
-                  <span className="font-semibold text-[#1F2937]">
-                    {activeChat.tier}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#64748B]">KYC</span>
-                  <Badge variant="success" dot>
-                    {activeChat.kyc}
-                  </Badge>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#64748B]">Escrow</span>
-                  <span className="font-semibold text-[#1F2937]">
-                    {activeChat.escrow}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-6">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-                  Context Subject
-                </p>
-                <div className="mt-2 rounded-2xl border border-[#EAEEF3] bg-[#FCFCFD] p-4">
-                  <p className="text-[14px] font-semibold text-[#1F2937]">
-                    {activeChat.subjectCode}
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-[#64748B]">
-                    {activeChat.subjectMeta}
-                  </p>
-
-                  <div className="mt-3 flex items-start gap-2 rounded-xl bg-[#FCEDED] p-3 text-[#D14B4B]">
-                    <AlertTriangle
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                      strokeWidth={1.75}
-                    />
-                    <div className="text-[11px] leading-snug">
-                      <p className="font-semibold">Blocker</p>
-                      <p>{activeChat.blocker}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(true)}
-                className="flex h-11 w-full items-center justify-center rounded-full bg-[#2780C4] text-[13px] font-semibold text-white transition-colors hover:bg-[#1E6BA8] cursor-pointer"
-              >
-                Convert to Ticket
-              </button>
-              <button
-                type="button"
-                className="flex h-11 w-full items-center justify-center rounded-full border border-[#EAEEF3] bg-white text-[13px] font-medium text-[#1F2937] hover:bg-[#F6F9FC] cursor-pointer"
-              >
-                Escalate
-              </button>
-              <button
-                type="button"
-                onClick={() => setResolved(true)}
-                className="flex h-9 w-full items-center justify-center gap-1.5 text-[12px] font-semibold text-[#5C7488] hover:text-[#2F8F5C] cursor-pointer"
-              >
-                {resolved ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[#2F8F5C]" />
-                    <span className="text-[#2F8F5C]">Marked Resolved</span>
-                  </>
-                ) : (
-                  "Mark Resolved"
-                )}
-              </button>
-            </div>
+                  className={
+                    "detail " + (x === c ? "ring-1 ring-blue-400" : "")
+                  }
+                >
+                  <strong>
+                    {waiting(x) && seen[x.id] !== m.id ? "● " : ""}
+                    {name(x)}
+                  </strong>
+                  <small>
+                    {x.sample ? "Sample" : "Shared"} · {x.account} ·{" "}
+                    {m.at ? stamp(m.at) : m.time}
+                  </small>
+                  <span className="line-clamp-2">{previewMessage(m)}</span>
+                  <small>
+                    {stateOf(x, t)}{" "}
+                    {waiting(x) &&
+                      " · Needs reply " +
+                        (m.at ? age(now - waitingSince(x)) : "")}{" "}
+                    · {x.owner || "Unassigned"}
+                  </small>
+                  <small>
+                    {topics[x.topic].label} {t?.id}
+                  </small>
+                </Link>
+              );
+            })}
           </aside>
+          {c ? (
+            <Conversation
+              outside={!list.includes(c)}
+              next={list[0] && url({ id: list[0].id, queue: filter })}
+              key={c.id}
+              c={c}
+              back={url({ id: "" })}
+              refId={ref || ""}
+            />
+          ) : (
+            <div className="panel stack md:col-span-2">
+              <h2>
+                {id && d.version
+                  ? "Conversation unavailable"
+                  : "Select a conversation"}
+              </h2>
+              <p className="muted">
+                Reply here first. Raise a ticket only when investigation needs
+                more time.
+              </p>
+              {account && (
+                <Link className="text-link" href={"/investors?id=" + account}>
+                  View account and chat invitations →
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </div>
-      <CreateManualTicketModal
-        open={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
-      />
     </AppShell>
+  );
+}
+function Conversation({
+  outside,
+  next,
+  c,
+  back,
+  refId,
+}: {
+  outside: boolean;
+  next?: string;
+  c: Chat;
+  back: string;
+  refId: string;
+}) {
+  const d = useDesk(),
+    now = useClock(),
+    a = accounts.find((x) => x.id === c.account)!,
+    t = d.tickets.find((t) => t.chatId === c.id);
+  const [failed, recordFailure] = useRecord<Record<string, boolean>>(
+    "reference-errors",
+    {},
+  );
+  const [modal, open] = useState(false),
+    [tools, expand] = useState(false),
+    [error, fail] = useState(""),
+    [busy, set] = useState(false),
+    [outcome, edit] = useState(""),
+    [resolve, show] = useState(""),
+    [again, resend] = useState(false),
+    [copied, copy] = useState(false);
+  async function run(action: string, fields: object = {}) {
+    if (busy) return false;
+    if (
+      ["resolve", "reply", "share"].includes(action) &&
+      c.owner &&
+      c.owner !== d.agent &&
+      !window.confirm(
+        c.owner +
+          " owns this conversation. Send as " +
+          d.agent +
+          " and keep the current assignment?",
+      )
+    )
+      return false;
+    set(true);
+    fail("");
+    try {
+      await act(action, c.id, { previousOwner: c.owner, ...fields });
+      if (action === "share" && t) recordFailure({ ...failed, [t.id]: false });
+      return true;
+    } catch (e) {
+      if (action === "share" && t) recordFailure({ ...failed, [t.id]: true });
+      fail(String(e));
+      return false;
+    } finally {
+      set(false);
+    }
+  }
+  const [revised, setRevised] = useState("");
+  const expired = !!t && (!t.followUp || t.followUp <= now);
+  const active = !!d.agent && !c.closed;
+  return (
+    <>
+      <section className="panel stack thread">
+        <div className="row between">
+          <Link scroll={false} href={back} className="text-link">
+            ← Inbox
+          </Link>
+          <strong>
+            {a.name} · {a.id}
+          </strong>
+          <small>
+            {c.owner
+              ? "Handler · " + c.owner
+              : "First reply assigns this chat to you"}
+          </small>
+          <button
+            className="text-link xl:hidden"
+            onClick={() => expand(!tools)}
+          >
+            {tools ? "Chat" : "Case tools"}
+          </button>
+        </div>
+        <div className="row between">
+          <small>
+            {stateOf(c, t)}
+            {waiting(c) && " · Needs reply"} · {c.sample ? "Sample · " : ""}
+            {c.opened ? age(now - c.opened) : "Preview"}
+          </small>
+          {active && !c.owner && (
+            <button
+              className="text-link"
+              onClick={() => run("assign", { owner: d.agent })}
+            >
+              Accept chat
+            </button>
+          )}
+          {active && c.owner && c.owner !== d.agent && (
+            <button
+              className="text-link"
+              onClick={() => {
+                if (window.confirm("Take over from " + c.owner + "?"))
+                  void run("assign", { owner: d.agent });
+              }}
+            >
+              Take over
+            </button>
+          )}
+          {active && !t && (
+            <button
+              className="primary"
+              disabled={!c.firstReply || busy}
+              onClick={() => open(true)}
+            >
+              Raise ticket
+            </button>
+          )}
+          {c.closed && c.rating && (
+            <span className="tag">Rated {c.rating}/5</span>
+          )}
+          {c.closed && d.agent && <Reopen id={c.id} ticket={t?.id} />}
+        </div>
+        {c.history?.length ? (
+          <details>
+            <summary>Previous outcomes ({c.history.length})</summary>
+            {c.history.map((h) => (
+              <p key={h.closed}>
+                {stamp(h.closed)} · {h.agent} · {h.outcome} ·{" "}
+                {h.rating ? h.rating + "/5" : "Unrated"}
+              </p>
+            ))}
+          </details>
+        ) : null}
+        {outside && (
+          <small>
+            Outside current filters.{" "}
+            {next && (
+              <Link href={next} className="text-link">
+                Next result →
+              </Link>
+            )}
+          </small>
+        )}
+        {d.chats
+          .filter((x) => x.id === c.prior || x.prior === c.id)
+          .map((x) => (
+            <Link
+              key={x.id}
+              className="text-link"
+              href={"/conversations?id=" + x.id}
+            >
+              {x.id === c.prior
+                ? "Prior enquiry · review for reopening"
+                : "Follow-up enquiry"}{" "}
+              ·{" "}
+              {d.tickets.find((y) => y.chatId === x.id)?.id ||
+                x.messages[0].text.slice(0, 36)}
+            </Link>
+          ))}
+        {t && (
+          <details
+            className="detail shrink-0 reference-summary"
+            key={String(t.sharedAt) + again}
+            open={!t.sharedAt || again}
+          >
+            <summary className="cursor-pointer">
+              {t.id} ·{" "}
+              {t.seenAt
+                ? "Received"
+                : t.sharedAt
+                  ? "Sent · awaiting receipt"
+                  : "Reference pending"}
+            </summary>
+            <div className="row between">
+              <Link className="text-link" href={"/tickets/" + t.id}>
+                {t.id} ↗
+              </Link>
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(t.id);
+                    copy(true);
+                  } catch {
+                    fail("Select and copy the ticket ID manually.");
+                  }
+                }}
+              >
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <small>
+              {t.status} ·{" "}
+              {t.seenAt
+                ? "Received by customer chat"
+                : t.sharedAt
+                  ? "Sent to chat"
+                  : failed[t.id]
+                    ? "Send failed · retry"
+                    : "Reference pending"}
+            </small>
+            {active && (!t.sharedAt || again) ? (
+              <>
+                <p>
+                  {expired
+                    ? "Previous commitment expired or missing. Choose a future update."
+                    : t.followUp
+                      ? referenceText(t)
+                      : "Your support ticket number is " + t.id + "."}
+                </p>
+                {expired && (
+                  <label>
+                    Revised update · local time
+                    <input
+                      type="datetime-local"
+                      className="control"
+                      value={revised}
+                      onChange={(e) => setRevised(e.target.value)}
+                    />
+                    {Date.parse(revised) > now &&
+                      referenceText({ ...t, followUp: Date.parse(revised) })}
+                  </label>
+                )}
+                <button
+                  className="primary"
+                  disabled={busy || (expired && !(Date.parse(revised) > now))}
+                  onClick={async () => {
+                    if (
+                      await run("share", {
+                        again,
+                        version: t.updated,
+                        followUp: expired ? Date.parse(revised) : undefined,
+                      })
+                    )
+                      resend(false);
+                  }}
+                >
+                  {busy
+                    ? "Sending…"
+                    : failed[t.id]
+                      ? "Retry reference"
+                      : "Send reference to customer"}
+                </button>
+              </>
+            ) : (
+              active && (
+                <button className="text-link" onClick={() => resend(true)}>
+                  Share again
+                </button>
+              )
+            )}
+          </details>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {active && !c.firstReply && (
+          <small>Reply to the customer before raising a ticket.</small>
+        )}
+        <div className={tools ? "hidden xl:contents" : "contents"}>
+          <Thread
+            chatId={c.id}
+            topic={c.topic}
+            ticket={t}
+            thread={c.id + ":" + (c.reopened || 0)}
+            messages={c.messages}
+            shared={!c.sample}
+            preview={!d.agent}
+            closed={!!c.closed || !d.agent}
+            onSend={(m, options) =>
+              run("reply", {
+                ...options,
+                text: m.text,
+                attachment: m.attachment,
+              })
+            }
+            reply={topics[c.topic].reply}
+          />
+        </div>
+      </section>
+      <aside className={"panel stack case-tools " + (tools ? "expanded" : "")}>
+        <div className="row between">
+          <h2>Case tools</h2>
+          <button className="text-link xl:hidden" onClick={() => expand(false)}>
+            Back to chat
+          </button>
+        </div>
+        <label>
+          Support area
+          <select
+            className="control"
+            aria-label="Support area"
+            disabled={!active || !!t}
+            value={c.topic}
+            onChange={(e) => run("topic", { topic: e.target.value })}
+          >
+            {areas(a.role).map((x) => (
+              <option key={x} value={x}>
+                {topics[x].label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Assigned to
+          <select
+            className="control"
+            disabled={!active}
+            value={c.owner}
+            onChange={(e) => {
+              if (
+                !c.owner ||
+                window.confirm(
+                  "Transfer from " +
+                    c.owner +
+                    " to " +
+                    (e.target.value || "Unassigned") +
+                    "?",
+                )
+              )
+                void run("assign", { owner: e.target.value });
+            }}
+          >
+            <option value="">Unassigned</option>
+            {[...d.agents, ...teams].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </label>
+        {active && !t && (
+          <form
+            className="stack"
+            key={c.topic}
+            onSubmit={(e) => {
+              e.preventDefault();
+              run("attach", {
+                reference: new FormData(e.currentTarget).get("reference"),
+              });
+            }}
+          >
+            <label>
+              {topics[c.topic].reference}
+              <input
+                className="control"
+                name="reference"
+                defaultValue={c.reference || refId}
+              />
+            </label>
+            <button className="secondary">Link evidence</button>
+            {c.reference && <small>Linked · {c.reference}</small>}
+          </form>
+        )}
+        {active && !t && (
+          <>
+            <button
+              className="secondary"
+              disabled={!c.firstReply}
+              onClick={() => show(resolve ? "" : c.messages.at(-1)!.id)}
+            >
+              Resolve in chat
+            </button>
+            {resolve && resolve !== c.messages.at(-1)?.id && (
+              <button
+                className="text-link"
+                onClick={() => show(c.messages.at(-1)!.id)}
+              >
+                New message · I reviewed the latest reply
+              </button>
+            )}
+            {resolve && (
+              <>
+                <label>
+                  Resolution for customer
+                  <textarea
+                    className="control"
+                    value={outcome}
+                    onChange={(e) => edit(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="primary"
+                  disabled={
+                    resolve !== c.messages.at(-1)?.id || !outcome.trim() || busy
+                  }
+                  onClick={async () => {
+                    if (
+                      await run("resolve", { text: outcome, latest: resolve })
+                    )
+                      expand(false);
+                  }}
+                >
+                  Send and resolve
+                </button>
+              </>
+            )}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {t && (
+          <Link href={"/tickets/" + t.id} className="text-link">
+            Review ticket {t.followUp && " · update by " + stamp(t.followUp)} →
+          </Link>
+        )}
+        <AccountContext id={c.account} topic={c.topic} />
+        <TopicGuide topic={c.topic} />
+      </aside>
+      {modal && (
+        <RaiseTicket key={c.topic} chat={c} close={() => open(false)} />
+      )}
+    </>
   );
 }

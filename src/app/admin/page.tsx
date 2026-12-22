@@ -1,209 +1,227 @@
 "use client";
-
-import React, { useState } from "react";
-import Link from "next/link";
-import { ChevronRight, BadgeCheck, Pencil, LogOut } from "lucide-react";
-
-export default function SupportAdminPage() {
-  const [firstName, setFirstName] = useState("Suresh");
-  const [lastName, setLastName] = useState("Varma");
-  const [dob, setDob] = useState("03/09/1996");
-  const [phone, setPhone] = useState("+91 992 325 7593");
-  const [email, setEmail] = useState("sureshvarma@gmail.com");
-  const [password, setPassword] = useState("XXXXXXXXXX");
-  const [notificationsOn, setNotificationsOn] = useState(true);
-  const [loggedOutMsg, setLoggedOutMsg] = useState(false);
-
+import { useContext, useState } from "react";
+import { AppShell } from "@/components/layout/AppShell";
+import { TopBar } from "@/components/layout/TopBar";
+import { Protected, session, signOut } from "@/components/layout/Session";
+import { useDesk } from "@/lib/deskClient";
+import { teams } from "@/lib/desk";
+import { profile, useRecord } from "@/lib/workspace";
+export default function Admin() {
+  const desk = useDesk();
+  const [user, save] = useRecord("profile", profile),
+    [message, set] = useState(""),
+    locked = useContext(Protected);
+  const [editing, edit] = useState(false);
   return (
-    <div className="min-h-screen bg-[#F2F2F2] p-6 lg:p-10">
-      <div className="page-enter-cards mx-auto max-w-[1244px] space-y-6">
-        {/* Breadcrumbs */}
-        <nav aria-label="Breadcrumb">
-          <ol className="inline-flex items-center gap-2 px-1 text-[13px]">
-            <li>
-              <Link
-                href="/"
-                className="font-medium text-[#5C7488] transition-colors hover:text-[#2780C4]"
-              >
-                Dashboard
-              </Link>
-            </li>
-            <li aria-hidden="true" className="text-[#8A9AAB]">
-              <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </li>
-            <li
-              aria-current="page"
-              className="font-semibold text-[#0F2A3F]"
-            >
-              Profile &amp; Settings
-            </li>
-          </ol>
-        </nav>
-
-        {/* Main White Container */}
-        <div className="space-y-6 rounded-[36px] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.04)] sm:p-10">
-          {/* Profile Banner Card */}
-          <div className="overflow-hidden rounded-[24px] border border-[#EAEEF3] bg-white">
-            {/* Green Farmland Banner */}
-            <div className="h-44 w-full bg-gradient-to-r from-[#3f6212] via-[#4d7c0f] to-[#65a30d] relative">
-              <div className="absolute inset-0 bg-gradient-to-t from-black/15 to-transparent" />
-            </div>
-
-            <div className="relative flex flex-wrap items-center justify-between gap-4 px-8 pb-6 pt-4">
-              <div className="flex items-center gap-6">
-                <div className="-mt-20 flex h-32 w-32 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br from-[#f59e0b] to-[#d97706] text-[36px] font-bold text-white shadow-md">
-                  TY
-                </div>
-                <div>
-                  <h1 className="text-[22px] font-semibold text-black">
-                    Tilak Yadav
-                  </h1>
-                  <p className="text-[14px] text-[#5C7488]">Support</p>
-                </div>
-              </div>
-
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EAF3FB] text-[#2780C4]"
-                title="Verified Support Admin"
-              >
-                <BadgeCheck className="h-8 w-8" strokeWidth={1.75} />
-              </div>
-            </div>
-          </div>
-
-          {/* Personal Details Card */}
-          <section className="rounded-[24px] border border-[#EAEEF3] bg-white p-6 sm:p-8">
-            <h2 className="text-[22px] font-semibold text-black">
-              Personal details
-            </h2>
-
-            <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-              <div>
-                <label className="mb-2 block text-[14px] font-medium text-black">
-                  First name
-                </label>
-                <input
-                  type="text"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[#E1E5EF] bg-white px-3.5 text-[14px] text-[#0F2A3F] focus:border-[#2780C4] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-[14px] font-medium text-black">
-                  Last name
-                </label>
-                <input
-                  type="text"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[#E1E5EF] bg-white px-3.5 text-[14px] text-[#0F2A3F] focus:border-[#2780C4] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-[14px] font-medium text-black">
-                  Date Of Birth
-                </label>
-                <input
-                  type="text"
-                  value={dob}
-                  onChange={(e) => setDob(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[#E1E5EF] bg-white px-3.5 text-[14px] text-[#0F2A3F] focus:border-[#2780C4] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-[14px] font-medium text-black">
-                  Phone number
-                </label>
-                <input
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[#E1E5EF] bg-white px-3.5 text-[14px] text-[#0F2A3F] focus:border-[#2780C4] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-[14px] font-medium text-black">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[#E1E5EF] bg-white px-3.5 text-[14px] text-[#0F2A3F] focus:border-[#2780C4] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-[14px] font-medium text-black">
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-[#E1E5EF] bg-white pl-3.5 pr-10 text-[14px] text-[#0F2A3F] focus:border-[#2780C4] focus:outline-none"
-                  />
-                  <Pencil className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#333333]" />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Alerts Card */}
-          <section className="rounded-[24px] border border-[#EAEEF3] bg-white p-6 sm:p-8">
-            <h2 className="text-[22px] font-semibold text-black">Alerts</h2>
-
-            <div className="mt-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[15px] font-medium text-black">
-                  Notifications
-                </p>
-                <p className="text-[13px] text-[#5C7488]">
-                  Receive updates via Notifications
-                </p>
-              </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={notificationsOn}
-                onClick={() => setNotificationsOn((v) => !v)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  notificationsOn ? "bg-[#2F8F5C]" : "bg-[#C6C7BD]"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    notificationsOn ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
+    <AppShell>
+      <TopBar title="Account" />
+      <div className="workspace">
+        <div className="split">
+          <form
+            key={JSON.stringify(user)}
+            className="panel stack"
+            onChange={() => {
+              edit(true);
+              set("");
+            }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              const name = String(f.get("name")).trim();
+              if (!name) return set("Enter a name.");
+              if (
+                save({
+                  name,
+                  email: String(f.get("email")),
+                  alerts: f.has("alerts"),
+                })
+              ) {
+                set("Profile saved");
+                edit(false);
+              }
+            }}
+          >
+            <h2>Local preferences</h2>
+            <small>
+              Signed in as {desk.agent || "preview"} · {desk.team} · Display
+              name is a local preference.
+            </small>
+            <label>
+              Display name
+              <input
+                className="control"
+                name="name"
+                defaultValue={user.name}
+                required
+                maxLength={64}
+              />
+            </label>
+            <label>
+              Contact email
+              <input
+                name="email"
+                className="control"
+                type="email"
+                defaultValue={user.email}
+              />
+            </label>
+            <label className="!flex items-center">
+              <input
+                type="checkbox"
+                name="alerts"
+                defaultChecked={user.alerts}
+              />
+              Show chat and ticket notifications
+            </label>
+            <div className="row">
+              <button className="primary" disabled={!editing}>
+                Save changes
               </button>
+              <button
+                type="reset"
+                className="secondary"
+                onClick={() => {
+                  edit(false);
+                  set("");
+                }}
+              >
+                Cancel
+              </button>
+              {editing && "Unsaved changes"}
             </div>
-          </section>
-
-          {/* Logout Card */}
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-[#EAEEF3] bg-white p-6 sm:p-8">
-            <span className="text-[18px] font-medium text-black">
-              Want to logout?
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setLoggedOutMsg(true)}
-              className="inline-flex h-11 items-center gap-2 rounded-[8px] bg-[#F92222]/[0.08] px-5 text-[14px] font-medium text-[#D14B4B] transition-colors hover:bg-[#F92222]/[0.15] cursor-pointer"
+          </form>
+          <form
+            className="panel stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              if (f.get("next") !== f.get("confirm"))
+                return set("Passwords do not match.");
+              try {
+                await session(
+                  "change",
+                  String(f.get("current") || ""),
+                  String(f.get("next")),
+                );
+                location.reload();
+              } catch (err) {
+                set(String(err));
+              }
+            }}
+          >
+            <h2>{locked ? "Change password" : "Protect this workspace"}</h2>
+            <p className="muted">
+              {desk.agent || "Read-only preview"} ·{" "}
+              {locked ? "Password required on sign-in" : "Demo access is open"}.
+              A password applies to this server. New chats and tickets are
+              shared on this server. Older records stay in this browser.
+            </p>
+            {locked && (
+              <label>
+                Current password
+                <input
+                  className="control"
+                  type="password"
+                  name="current"
+                  required
+                />
+              </label>
+            )}
+            <label>
+              New password · 12 characters minimum
+              <input
+                className="control"
+                type="password"
+                name="next"
+                minLength={12}
+                required
+              />
+            </label>
+            <label>
+              Confirm password
+              <input
+                className="control"
+                type="password"
+                name="confirm"
+                required
+              />
+            </label>
+            <button className="secondary">Save password</button>
+          </form>
+        </div>
+        <div className="row between">
+          <p role="status">{message}</p>
+          {desk.lead && (
+            <form
+              className="panel stack w-full"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget,
+                  f = new FormData(form);
+                try {
+                  await session(
+                    "add",
+                    String(f.get("password")),
+                    String(f.get("next")),
+                    String(f.get("name")),
+                    String(f.get("team")),
+                  );
+                  form.reset();
+                  set(
+                    "Support agent added. They can sign in with their name and password.",
+                  );
+                } catch (err) {
+                  set(String(err));
+                }
+              }}
             >
-              <LogOut className="h-4 w-4" strokeWidth={1.75} />
-              <span>{loggedOutMsg ? "Session Ended" : "Logout"}</span>
-            </button>
-          </section>
+              <h2>Add support agent</h2>
+              <small>{desk.agents.join(" · ")}</small>
+              <label>
+                Agent name
+                <input
+                  className="control"
+                  required
+                  name="name"
+                  maxLength={60}
+                />
+              </label>
+              <label>
+                Team
+                <select className="control" name="team">
+                  {teams.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Agent password
+                <input
+                  className="control"
+                  name="next"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  required
+                />
+              </label>
+              <label>
+                Lead password
+                <input
+                  className="control"
+                  name="password"
+                  type="password"
+                  required
+                />
+              </label>
+              <button className="primary">Add agent</button>
+            </form>
+          )}
+          <button onClick={signOut} className="secondary">
+            Sign out
+          </button>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

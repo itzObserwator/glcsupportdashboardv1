@@ -1,6 +1,11 @@
+import { status } from "@/lib/sessionServer";
+import { Session } from "@/components/layout/Session";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import "./dashboard.css";
+import "./support.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
@@ -38,8 +43,17 @@ export default function RootLayout({
       className={`${plusJakartaSans.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#F6F9FC] text-[#0F2A3F] font-sans selection:bg-[#EAF3FB] selection:text-[#2780C4]">
-        {children}
+        <Suspense fallback={<p className="p-8">Opening workspace…</p>}>
+          <Workspace>{children}</Workspace>
+        </Suspense>
       </body>
     </html>
+  );
+}
+
+async function Workspace({ children }: { children: React.ReactNode }) {
+  const initial = await status();
+  return (
+    <Session initial={initial}>{initial.active ? children : null}</Session>
   );
 }

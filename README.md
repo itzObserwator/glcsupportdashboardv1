@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GLC support console
 
-## Getting Started
+## Try the chat-first workflow
 
-First, run the development server:
+1. Run `npm run dev` and open [Account settings](http://localhost:3000/admin) on localhost. Choose the first support lead password. Until setup, the shared inbox is a preview. The lead signs in with the agent name blank. Use **Add support agent** for named operators and select their receiving team.
+2. For an end-to-end example, open **Users**, choose an account, expand **Invite customer to chat** and generate a link. Open it in a separate browser profile and send an enquiry. The private link gives access to the account’s non-sample chat history for 24 hours. Generating another link revokes the previous one. A localhost URL works on the same machine.
+3. In **Conversations**, select the enquiry, choose the support area, and reply. Choose **Resolve in chat** for a quick answer. For an investigation, choose **Raise ticket**, enter the work completed, delay reason and next update, then select **Send reference to customer**. Use **Case tools** for the account panel on smaller screens.
+4. **Sent to chat** confirms the server saved the message. **Received by customer chat** means the customer browser loaded that enquiry and acknowledged the reference. It does not confirm a human read it. Sample chats have no connected recipient.
+5. In **Tickets**, review evidence, record private notes and communicate updates. A different operator on the receiving team can accept a handoff. Saving internal changes leaves the public draft and promised update intact. Use the send action to confirm the recipient and replace a commitment. Verified closure requires the area checklist and a matching record for specialized issues. Closing a shared ticket posts the customer resolution and closes the linked chat. Customers can rate the outcome or start a follow-up enquiry.
+6. Reopening a ticket requires a new update time and sends a customer notification. Previous ratings stay with the earlier closure. A different agent must approve a change from a specialist area to General before verified closure. For a single-operator setup, add a second agent or restore the correct specialist category.
+7. Resolution time averages successful closure cycles. The dashboard uses all successful cycles and Reports limits the calculation to tickets opened within the selected filters. Open over 7 days counts unresolved tickets more than 168 hours into their current open cycle. Reopening restarts the clock. Customer chat drafts are scoped to the invitation and browser tab. Attachments require reattachment after refresh.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Storage and deployment
+
+This implementation targets one Node server with a persistent, writable data directory. `.glc/` stores account credentials, sessions, conversations, attachments and tickets. Set `GLC_DESK_DIR` to use a separate private directory. Keep it outside public assets and source control. The file store reads and writes a workspace snapshot. It is intended for local evaluation and small volumes.
+
+The existing account directory, financial records and evidence are fixtures. Legacy tickets, drafts, preferences and scheduled exports remain browser-local. Signed-in queues and reports exclude preview conversations and legacy local tickets. Preview analytics use a separate illustrative dataset. Scheduled exports run per operator while the console is open. Customer messages are exchanged through the included web chat. There is no external messaging gateway or financial settlement integration.
+
+Use test data until production identity, verified customer access, data retention and shared database requirements have been addressed.
+
+## Checks
+
+```sh
+npm run lint
+npx tsc --noEmit
+npm run build -- --webpack
+node --test tests/chat-first.test.mjs
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The workflow test runs against the production build on a temporary loopback port and isolates all credentials and customer records in a temporary directory.
