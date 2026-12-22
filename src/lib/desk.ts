@@ -37,6 +37,7 @@ export type Desk = {
   agent: string;
   team: string;
   agents: string[];
+  receivingTeams?: string[];
   lead: boolean;
   version: number;
 };
@@ -49,6 +50,11 @@ export const blank: Desk = {
   lead: false,
   version: 0,
 };
+export function errorMessage(error: unknown, fallback = "Something went wrong. Please retry.") {
+  if (error instanceof Error && error.message.trim()) return error.message;
+  const text = String(error ?? "").replace(/^Error:\s*/i, "").trim();
+  return text || fallback;
+}
 export function fileLabel(file: NonNullable<ThreadMsg["attachment"]>) {
   const type = file.url.split(";", 1)[0].split("/")[1]?.toUpperCase() || "File";
   return type + " · " + (file.originalName || file.name);
@@ -62,20 +68,29 @@ export function ticketStatus(t: TicketItem, c?: Chat) {
     ? "Needs reply"
     : t.status + " · Needs reply";
 }
+function pendingSince(c: Chat) {
+  if (c.closed) return;
+  let since: number | undefined;
+  for (let i = c.messages.length - 1; i >= 0; i--) {
+    const message = c.messages[i];
+    if (message.kind === "reference") continue;
+    if (message.sender !== "user") break;
+    since = message.at ?? c.opened;
+  }
+  return since;
+}
 export function waiting(c: Chat) {
-  return !c.closed && c.messages.at(-1)?.sender === "user";
+  return pendingSince(c) !== undefined;
 }
 export function waitingSince(c: Chat) {
-  if (!waiting(c)) return c.messages.at(-1)?.at ?? c.opened;
-  let i = c.messages.length - 1;
-  while (i > 0 && c.messages[i - 1].sender === "user") i--;
-  return c.messages[i].at ?? c.opened;
+  return pendingSince(c) ?? c.messages.at(-1)?.at ?? c.opened;
 }
 export function stateOf(c: Chat, t?: TicketItem) {
   if (c.closed)
     return t?.outcome === "Unverified / rejected"
       ? "Closed · rejected"
       : "Resolved";
+  if (t?.status === "Awaiting customer" && !waiting(c)) return "Awaiting customer";
   if (t) return "Ticket raised";
   if (waiting(c)) return c.owner ? "Active" : "Waiting";
   return "Awaiting customer";

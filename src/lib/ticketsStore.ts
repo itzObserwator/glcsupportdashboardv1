@@ -1,5 +1,7 @@
 "use client";
 
+import { showToast } from "@/components/ui/Toast";
+import { previewAgents } from "./previewChat";
 import { useDesk } from "./deskClient";
 import { topics, type Topic } from "./supportTopics";
 import { useSyncExternalStore } from "react";
@@ -459,20 +461,36 @@ export const INITIAL_TICKETS: TicketItem[] = [
   },
 ];
 
+// Distribute only the admin preview fixtures. Saved ownership always takes precedence.
+const initialQueue =
+  process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
+    ? INITIAL_TICKETS.map((ticket, index) => ({
+        ...ticket,
+        owner:
+          [
+            previewAgents[1],
+            previewAgents[2],
+            previewAgents[1],
+            previewAgents[3],
+            "",
+          ][index] || "",
+      }))
+    : INITIAL_TICKETS;
+
 let cachedRaw: string | null = null;
 let cachedTickets: TicketItem[] = INITIAL_TICKETS;
 
 function readTickets(): TicketItem[] {
-  if (typeof window === "undefined") return INITIAL_TICKETS;
+  if (typeof window === "undefined") return initialQueue;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_TICKETS;
+    if (!raw) return initialQueue;
     if (raw === cachedRaw) return cachedTickets;
     cachedRaw = raw;
     cachedTickets = JSON.parse(raw) as TicketItem[];
     return cachedTickets;
   } catch {
-    return INITIAL_TICKETS;
+    return initialQueue;
   }
 }
 
@@ -482,7 +500,7 @@ function writeTickets(next: TicketItem[]) {
   try {
     window.localStorage.setItem(STORAGE_KEY, serialized);
   } catch {
-    window.alert(
+    showToast(
       "Ticket not saved. Check browser storage or free space and retry.",
     );
     return false;
@@ -506,7 +524,7 @@ export function useTickets(): TicketItem[] {
   const local = useSyncExternalStore(
     subscribe,
     readTickets,
-    () => INITIAL_TICKETS,
+    () => initialQueue,
   );
   const { tickets, version } = useDesk();
   return version === -1 ? [...tickets, ...local] : tickets;

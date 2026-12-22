@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { act, useDesk } from "@/lib/deskClient";
 import { topics } from "@/lib/supportTopics";
 import { reasons, accounts } from "@/lib/accounts";
-import { type Chat, teams, checkRef, sameClaim } from "@/lib/desk";
+import { type Chat, errorMessage, teams, checkRef, sameClaim } from "@/lib/desk";
 import { useRecord, stamp, useClock } from "@/lib/workspace";
 export function RaiseTicket({
   chat: c,
@@ -91,7 +91,7 @@ export function RaiseTicket({
             save({});
             close();
           } catch (e) {
-            fail(String(e));
+            fail(errorMessage(e));
           } finally {
             set(false);
           }
@@ -99,8 +99,8 @@ export function RaiseTicket({
       >
         <div className="row between">
           <h2 className="section-title">Raise ticket</h2>
-          <button type="button" onClick={close}>
-            Save draft & close
+          <button type="button" className="text-link" onClick={close}>
+            Save draft &amp; close
           </button>
         </div>
         <div className="stack overflow-auto">
@@ -129,6 +129,7 @@ export function RaiseTicket({
               )}
               <button
                 type="button"
+                className="text-link"
                 onClick={() => {
                   save({});
                   refresh(revision + 1);
@@ -138,9 +139,12 @@ export function RaiseTicket({
               </button>
             </div>
           )}
-          <label>
-            <input type="checkbox" required /> Confirm {topics[c.topic].label}{" "}
-            is the correct area. Change it in Case tools if needed.
+          <label className="inline-check">
+            <input type="checkbox" required />{" "}
+            <span>
+              Confirm {topics[c.topic].label} is the correct area. Change it in
+              Case tools if needed.
+            </span>
           </label>
           {related.map((t) => (
             <Link key={t.id} className="detail" href={"/tickets/" + t.id}>

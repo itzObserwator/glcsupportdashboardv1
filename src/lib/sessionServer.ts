@@ -8,9 +8,12 @@ import {
   existsSync,
   renameSync,
 } from "node:fs";
+export const adminHost = process.env.NEXT_PUBLIC_GLC_ADMIN === "1";
+export const sessionCookie = adminHost ? "glc-admin-session" : "glc-session";
 const root = process.env.GLC_DESK_DIR || ".glc";
 const file = root + "/session.json";
 type Credentials = {
+  admin?: { session: string; expires: number };
   agents?: {
     name: string;
     team: string;
@@ -44,15 +47,18 @@ export async function status() {
   await io();
   const jar = await cookies();
   const data = load();
-  const token = jar.get("glc-session")?.value;
-  const member = data?.agents?.find(
-    (a) =>
-      token && a.session === digest(token) && (a.expires ?? 0) > Date.now(),
-  );
+  const token = jar.get(sessionCookie)?.value;
+  const member = adminHost
+    ? undefined
+    : data?.agents?.find(
+        (a) =>
+          token && a.session === digest(token) && (a.expires ?? 0) > Date.now(),
+      );
+  const leadSession = adminHost ? data?.admin : data;
   const active = data
     ? !!token &&
-      data.session === digest(token) &&
-      (data.expires ?? 0) > Date.now()
+      leadSession?.session === digest(token) &&
+      (leadSession.expires ?? 0) > Date.now()
     : token !== "ended";
   return {
     active: active || !!member,

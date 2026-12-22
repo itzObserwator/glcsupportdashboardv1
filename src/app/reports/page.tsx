@@ -283,7 +283,9 @@ export default function Reports() {
         </section>
         <section className="panel stack">
           <h2>Saved exports</h2>
-          {!jobs.length && "No local reports yet."}
+          {!jobs.length && (
+            <p className="detail text-[#5c7488]">No local reports yet.</p>
+          )}
           {jobs.map((j) => (
             <div className="row between" key={j.created}>
               <div>
@@ -299,7 +301,10 @@ export default function Reports() {
                 >
                   Download CSV
                 </button>
-                <button onClick={() => store(jobs.filter((x) => x !== j))}>
+                <button
+                  className="text-link"
+                  onClick={() => store(jobs.filter((x) => x !== j))}
+                >
                   Remove
                 </button>
               </div>

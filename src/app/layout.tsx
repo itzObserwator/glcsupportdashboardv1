@@ -27,7 +27,10 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "GLC Support Console v3.4 — Green Land Capital",
+  title:
+    process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
+      ? "GLC Support Admin"
+      : "GLC Support Console v3.4 — Green Land Capital",
   description:
     "Green Land Capital Support Operations, Ticket Management, Live Omnichannel Inbox, and Analytics Hub.",
 };

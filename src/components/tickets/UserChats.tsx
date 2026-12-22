@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useDesk } from "@/lib/deskClient";
-import { previewMessage, waiting, stateOf } from "@/lib/desk";
+import { confirmAction } from "@/components/ui/ConfirmDialog";
+import { errorMessage, previewMessage, waiting, stateOf } from "@/lib/desk";
 import { accounts } from "@/lib/accounts";
 import { stamp, useClock } from "@/lib/workspace";
 import { topics } from "@/lib/supportTopics";
@@ -11,9 +12,9 @@ export function UserChats({ account }: { account: string }) {
     [url, set] = useState(""),
     [error, fail] = useState("");
   const now = useClock();
-  const [issued, remember] = useState(0);
+  const [{ issued, version }, remember] = useState({ issued: 0, version: 0 });
   const [revoked, forget] = useState(0);
-  const expires = Math.max(d.invitations?.[account] || 0, issued);
+  const expires = d.version < version ? issued : d.invitations?.[account] || 0;
   const active = expires > now && expires !== revoked;
   const identity =
     accounts.find((x) => x.id === account)?.name + " · " + account;
@@ -62,7 +63,14 @@ export function UserChats({ account }: { account: string }) {
               <button
                 className="secondary"
                 onClick={async () => {
-                  if (!confirm("Revoke chat access for " + identity + "?"))
+                  if (
+                    !(await confirmAction(
+                      "Revoke chat access for " + identity + "?",
+                      "Revoke chat link",
+                      "Revoke",
+                      true,
+                    ))
+                  )
                     return;
                   try {
                     const res = await fetch("/api/desk", {
@@ -79,7 +87,7 @@ export function UserChats({ account }: { account: string }) {
                     set("");
                     fail("Revoked");
                   } catch (e) {
-                    fail(String(e));
+                    fail(errorMessage(e));
                   }
                 }}
               >
@@ -92,13 +100,15 @@ export function UserChats({ account }: { account: string }) {
             onClick={async () => {
               try {
                 if (
-                  !confirm(
+                  !(await confirmAction(
                     (active
                       ? "Replace and revoke the current link for "
                       : "Generate a private chat link for ") +
                       identity +
                       "?",
-                  )
+                    active ? "Replace chat link" : "Generate chat link",
+                    active ? "Replace link" : "Generate link",
+                  ))
                 )
                   return;
                 const res = await fetch("/api/desk", {
@@ -112,11 +122,11 @@ export function UserChats({ account }: { account: string }) {
                 });
                 const data = await res.json();
                 if (!res.ok) throw Error(data.error);
-                remember(data.expires);
+                remember({ issued: data.expires, version: data.version });
                 set(location.origin + "/support-chat.html#" + data.token);
                 fail("");
               } catch (e) {
-                fail(String(e));
+                fail(errorMessage(e));
               }
             }}
           >

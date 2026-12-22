@@ -109,7 +109,7 @@ button:disabled {
 }
 .muted,
 .workspace small {
-  color: #536d84;
+  color: #455f76;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -130,6 +130,10 @@ button:disabled {
   color: #186044;
   background: #e4f6ef;
 }
+.urgent {
+  color: #b42318;
+  background: #fceded;
+}
 .record {
   display: grid;
   grid-template-columns: 1.15fr 2fr 1fr 1fr;
@@ -143,9 +147,36 @@ button:disabled {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.ticket-row small.text-red-700 {
+  color: #ad2525;
+}
 .record small,
 .record strong {
   display: block;
+}
+.record .ticket-priority-mobile {
+  display: none;
+}
+@media (max-width: 767px) {
+  .record .ticket-priority-mobile {
+    display: block;
+  }
+}
+.record-head {
+  display: grid;
+  grid-template-columns: 1.15fr 2fr 1fr 1fr;
+  gap: 16px;
+  padding: 0 8px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5c7488;
+}
+@media (max-width: 1199px) {
+  .record-head {
+    display: none;
+  }
 }
 .detail {
   display: grid;
@@ -324,7 +355,6 @@ dialog label {
     height: 38px;
     padding: 3px;
   }
-  .topbar-profile span,
   .toolbar kbd {
     display: none;
   }
@@ -431,6 +461,12 @@ dialog label {
 .workspace [role="alert"] {
   color: #a53229;
 }
+.thread-desktop-only {
+  display: contents;
+}
+.case-tools-toggle {
+  display: none;
+}
 @media (min-width: 1200px) {
   .chat-layout {
     grid-template-columns: minmax(225px, 1fr) minmax(0, 2fr) minmax(
@@ -444,6 +480,15 @@ dialog label {
   }
 }
 @media (max-width: 1199px) {
+  .case-tools-toggle {
+    display: inline-flex;
+  }
+  .thread-desktop-only {
+    display: contents;
+  }
+  .thread-desktop-only.is-hidden {
+    display: none;
+  }
   .chat-layout .case-tools {
     display: none;
   }
@@ -575,7 +620,7 @@ dialog label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 26vw;
+    max-width: 38vw;
   }
   .toolbar .pop {
     top: 62px;
@@ -590,17 +635,6 @@ dialog label {
   }
   .dashboard-shell .dashboard-topbar .topbar-search:focus-within {
     inset: 8px 10px auto 50px;
-  }
-  .ticket-tabs.row {
-    flex-wrap: nowrap;
-    overflow: auto;
-    max-width: 100%;
-    padding-bottom: 3px;
-  }
-  .ticket-tabs a {
-    white-space: nowrap;
-    flex-shrink: 0;
-    padding: 8px 11px;
   }
   .chat-layout .thread {
     height: calc(100dvh - 95px);
@@ -621,7 +655,7 @@ dialog label {
 }
 @media (max-width: 380px) {
   .dashboard-shell .dashboard-topbar h1 {
-    max-width: 20vw;
+    max-width: 28vw;
     font-size: 13px;
   }
 }
@@ -703,9 +737,6 @@ dialog label {
     width: 36px;
     padding: 1px;
   }
-  .dashboard-shell .ticket-tabs + .text-link {
-    display: none;
-  }
   .dashboard-shell .ticket-row > div:nth-child(3) small {
     display: none;
   }
@@ -733,15 +764,15 @@ dialog label {
   .channel-legend {
     font-size: 12px;
   }
-  .year-columns .solved-column:not(:nth-child(3n + 1)) > span {
+  .dense-columns .solved-column:not(:nth-child(3n + 1)) > span {
     visibility: hidden;
   }
-  .year-columns .solved-column > span {
+  .dense-columns .solved-column > span {
     font-size: 12px;
     text-transform: none;
   }
 
-  .activity-chart .minor-month text {
+  .activity-chart .minor-bin text {
     visibility: hidden;
   }
   .dashboard-analytics .activity-chart svg text {
@@ -847,8 +878,66 @@ dialog label {
   .workspace .row.history-filter {
     flex-wrap: wrap;
   }
-  .ticket-tabs.row {
-    position: relative;
-    width: 100%;
+}
+
+.ticket-navigation {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ticket-navigation .ticket-tabs {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 5px;
+  margin: -5px;
+  scroll-padding-inline: 5px;
+}
+.ticket-tabs a,
+.ticket-filter-toggle {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.ticket-filter-toggle[aria-expanded="true"] {
+  background: #eaf4fc;
+  color: #12649f;
+  border-color: #8bbde3;
+}
+.ticket-filter-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.ticket-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ticket-alert {
+  background: #fff0ee;
+  color: #a3312b;
+}
+.ticket-status-select {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .ticket-tabs a {
+    padding: 9px 10px;
+  }
+}
+@media (max-width: 767px) {
+  .ticket-navigation .ticket-tabs {
+    display: none;
+  }
+  .ticket-status-select {
+    display: block;
+    border-radius: 22px;
+    color: #12649f;
+    font-weight: 600;
+  }
+  .ticket-filter-toggle {
+    padding: 8px 11px;
+  }
+  #ticket-filters select {
+    flex-basis: 100%;
   }
 }

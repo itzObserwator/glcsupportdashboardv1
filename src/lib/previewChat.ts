@@ -5,12 +5,26 @@ import type { ThreadMsg, TicketItem } from "./ticketsStore";
 
 const storageKey = "glc:preview-chats:v1";
 export const previewAgent = "Demo agent";
+export const previewAgents =
+  process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
+    ? [previewAgent, "Asha Rao", "Kiran Shah", "Meera Patel"]
+    : [previewAgent];
 
 export function restorePreview(desk: Desk) {
   const stored = sessionStorage.getItem(storageKey);
   if (stored) {
     const { chats, tickets } = JSON.parse(stored);
-    return { ...desk, chats, tickets };
+    return {
+      ...desk,
+      chats: (chats as Desk["chats"]).map((chat) => ({
+        ...chat,
+        opened:
+          chat.opened ||
+          desk.chats.find((c) => c.id === chat.id)?.opened ||
+          Date.now(),
+      })),
+      tickets,
+    };
   }
   return desk;
 }

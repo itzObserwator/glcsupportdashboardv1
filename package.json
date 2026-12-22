@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:admin": "NEXT_PUBLIC_GLC_ADMIN=1 next dev --webpack --hostname 127.0.0.1 --port 3100",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

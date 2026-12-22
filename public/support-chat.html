@@ -474,6 +474,12 @@
           }),
         });
         const data = await res.json();
+        if (rating && res.status === 409) {
+          failedRatings.delete(id);
+          progress(data.error);
+          queueMicrotask(() => sync());
+          return;
+        }
         if (!res.ok) {
           if (res.status === 403) {
             expired = true;

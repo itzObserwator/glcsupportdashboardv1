@@ -49,6 +49,12 @@ function read(): State {
   return { version: 1, links: {}, tickets: [], chats: [] };
 }
 type User = Awaited<ReturnType<typeof status>>;
+function receivingTeams(agent: string) {
+  const roster = load()?.agents || [];
+  return teams.filter((team) =>
+    roster.some((member) => member.team === team && member.name !== agent),
+  );
+}
 function view(s: State, u: User) {
   return Response.json(
     {
@@ -63,6 +69,7 @@ function view(s: State, u: User) {
       agent: u.agent,
       team: u.team,
       lead: u.lead,
+      receivingTeams: u.agent ? receivingTeams(u.agent) : [],
       agents: ["Support lead", ...(load()?.agents || []).map((a) => a.name)],
     },
     { headers: { "Cache-Control": "no-store" } },
@@ -99,6 +106,14 @@ export async function GET() {
   return existsSync(file) ? view(read(), user) : commit((s) => view(s, user));
 }
 function readDemo(): State {
+  // Anchor the sample threads to the most recent 10:53 am IST.
+  const now = Date.now();
+  const offset = (10 * 60 + 53 - 330) * 60000;
+  const start = Math.floor((now - offset) / 86400000) * 86400000 - 330 * 60000;
+  const sampleTime = (message: ThreadMsg) => {
+    const [hours, minutes] = message.time.split(" ")[0].split(":").map(Number);
+    return start + (hours * 60 + minutes) * 60000;
+  };
   return {
     version: -1,
     tickets: [],
@@ -107,10 +122,10 @@ function readDemo(): State {
       id,
       account: accounts.find((a) => a.chat === id)!.id,
       topic: defaults[id],
-      messages,
+      messages: messages.map((m) => ({ ...m, at: sampleTime(m) })),
       owner: "",
       sample: true,
-      opened: 0,
+      opened: sampleTime(messages[0]),
     })),
   };
 }
@@ -153,7 +168,11 @@ export async function POST(req: Request) {
       s.version++;
       if (action === "revoke") return view(s, user);
       s.links[digest(token)] = { account: account.id, expires: now + 86400000 };
-      return Response.json({ token, expires: now + 86400000 });
+      return Response.json({
+        token,
+        expires: now + 86400000,
+        version: s.version,
+      });
     });
   }
   return commit((s) => {
@@ -315,6 +334,8 @@ export async function POST(req: Request) {
         s.version++;
         return customerView();
       }
+      if (action === "rate" && !c.closed)
+        return failure("This chat reopened. The rating was not saved.", 409);
       if (action !== "reply") return failure("Chat unavailable", 403);
     }
     const msg = (text: string, kind?: ThreadMsg["kind"]): ThreadMsg => ({
@@ -919,6 +940,11 @@ export async function POST(req: Request) {
           const team = clean(b.team);
           if (!teams.includes(team) || !validDue)
             return failure("Choose a receiving team and a future follow-up.");
+          if (!receivingTeams(agent).includes(team))
+            return failure(
+              "Choose a team with another executive who can accept this handoff.",
+              409,
+            );
           t.destination = team;
           t.owner = team;
           c.owner = team;

@@ -153,6 +153,19 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
     })
   ).tickets[0];
   assert.ok(update.commitments.at(-2).done);
+  // The only Support executive cannot acknowledge their own transfer.
+  await agent(
+    {
+      ...review,
+      version: update.updated,
+      state: "Escalated",
+      team: "Support",
+      send: true,
+      text: "Checking with support",
+      followUp: Date.now() + 7200000,
+    },
+    409,
+  );
   const {
     tickets: [escalated],
   } = await lead({
@@ -272,6 +285,7 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
   const reopened = await agent({ action: "reopen", id, followUp: nextUpdate });
   const previous = reopened.chats.find((c) => c.id === id).history[0];
   assert.equal(previous.rating, 5);
+  await customer({ action: "rate", rating: 4, id, token }, 409);
   assert.equal(previous.agent, "Second");
   assert.equal(reopened.tickets[0].followUp, nextUpdate);
   const publicChat = (await customer({ action: "list", token })).chats.find(

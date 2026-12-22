@@ -1,5 +1,9 @@
 "use client";
+import Image from "next/image";
 import { useState, useEffect, createContext } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { errorMessage } from "@/lib/desk";
+import { showToast } from "@/components/ui/Toast";
 export const Protected = createContext(false);
 export async function session(
   action: string,
@@ -24,7 +28,7 @@ export async function signOut() {
     await session("logout");
     location.replace("/");
   } catch {
-    alert("Could not sign out. Check your connection and retry.");
+    showToast("Could not sign out. Check your connection and retry.");
   }
 }
 export function Session({
@@ -38,6 +42,7 @@ export function Session({
     { active: boolean; protected: boolean } | undefined
   >(initial);
   const [error, fail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   useEffect(() => {
     async function check() {
       try {
@@ -90,12 +95,24 @@ export function Session({
             );
             location.reload();
           } catch (err) {
-            fail(String(err));
+            fail(errorMessage(err, "Unable to sign in. Check your credentials."));
           }
         }}
       >
-        <h1 className="text-xl font-semibold">GLC Support</h1>
-        {state?.protected && (
+        <Image
+          src="/images/glc-logo.png"
+          alt="Green Land Capital"
+          width={121}
+          height={58}
+          priority
+          className="h-auto w-[121px] object-contain"
+        />
+        <h1 className="text-xl font-semibold">
+          {process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
+            ? "Support admin · Lead sign-in"
+            : "GLC Support"}
+        </h1>
+        {state?.protected && process.env.NEXT_PUBLIC_GLC_ADMIN !== "1" && (
           <label>
             Agent name
             <input
@@ -107,16 +124,30 @@ export function Session({
           </label>
         )}
         {state?.protected && (
-          <input
-            className="control"
-            aria-label="Workspace password"
-            type="password"
-            name="password"
-            required
-            placeholder="Workspace password"
-          />
+          <div className="relative">
+            <input
+              className="control !pr-10"
+              aria-label="Workspace password"
+              type={showPassword ? "text" : "password"}
+              name="password"
+              required
+              placeholder="Workspace password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            >
+              {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </div>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-[#a53229]">
+            {error}
+          </p>
+        )}
         {state || error ? (
           <button className="primary">
             {!state
@@ -128,6 +159,11 @@ export function Session({
         ) : (
           <p>Opening workspace…</p>
         )}
+        <small className="text-xs leading-relaxed text-[#5c7488]">
+          {state?.protected
+            ? "Contact your Support lead if you need a password reset or agent account."
+            : "Set a Support lead password in Account / Team & access on localhost to protect both dashboards."}
+        </small>
       </form>
     </main>
   );

@@ -1,5 +1,18 @@
 # GLC support console
 
+## Local dashboards
+
+Run the two commands from this directory in separate terminals.
+
+| Role | Command | Local address |
+| --- | --- | --- |
+| Support executive | `npm run dev` | [Executive dashboard](http://localhost:3000) |
+| Support lead | `npm run dev:admin` | [Support admin](http://localhost:3100) |
+
+The admin overview combines open tickets with conversations that have no ticket. Select a workload card, owner or support area to filter the case queue. Assigning a linked case updates both the ticket and the conversation. The admin preview uses sample owners and the local ticket queue. Browser-only preview changes are separate on each port.
+
+Use **Team & access** to set the first support lead password and add named executives. Setting this password protects both dashboards. The admin port accepts the lead account and the executive port accepts the lead or a named executive. Each has a separate sign-in session. Both servers must use the same `GLC_DESK_DIR` for shared cases and credentials. The default is `.glc/`.
+
 ## Try the chat-first workflow
 
 1. Run `npm run dev` and open [Account settings](http://localhost:3000/admin) on localhost. Choose the first support lead password. Until setup, the shared inbox is a preview. The lead signs in with the agent name blank. Use **Add support agent** for named operators and select their receiving team.
@@ -12,7 +25,7 @@
 
 ## Storage and deployment
 
-This implementation targets one Node server with a persistent, writable data directory. `.glc/` stores account credentials, sessions, conversations, attachments and tickets. Set `GLC_DESK_DIR` to use a separate private directory. Keep it outside public assets and source control. The file store reads and writes a workspace snapshot. It is intended for local evaluation and small volumes.
+The local dashboards use a persistent, writable data directory on one machine. `.glc/` stores account credentials, sessions, conversations, attachments and tickets. Set `GLC_DESK_DIR` to use a separate private directory. Keep it outside public assets and source control. The file store reads and writes a workspace snapshot. It is intended for local evaluation and small volumes.
 
 The existing account directory, financial records and evidence are fixtures. Legacy tickets, drafts, preferences and scheduled exports remain browser-local. Signed-in queues and reports exclude preview conversations and legacy local tickets. Preview analytics use a separate illustrative dataset. Scheduled exports run per operator while the console is open. Customer messages are exchanged through the included web chat. There is no external messaging gateway or financial settlement integration.
 

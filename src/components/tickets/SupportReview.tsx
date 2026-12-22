@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Reopen } from "./Reopen";
+import { confirmAction, promptAction } from "@/components/ui/ConfirmDialog";
 import {
+  errorMessage,
   previewMessage,
   ticketStatus,
   sameClaim,
@@ -44,7 +46,7 @@ function CommissionGuide() {
   const sourcing = Math.round(amount / 2) / 100;
   return (
     <details className="mt-3 rounded-xl border border-blue-100 bg-white p-3">
-      <summary className="cursor-pointer font-semibold text-primary">
+      <summary className="cursor-pointer font-semibold text-[#1165a7]">
         Commission estimate
       </summary>
       <p className="my-2">
@@ -114,7 +116,7 @@ function CommissionGuide() {
 export function TopicGuide({ topic }: { topic: Topic }) {
   return (
     <div className="rounded-2xl bg-[#f2f8fd] p-4 text-xs leading-relaxed text-slate-600">
-      <p className="mb-1 font-semibold text-primary">{topics[topic].queue}</p>
+      <p className="mb-1 font-semibold text-[#1165a7]">{topics[topic].queue}</p>
       <p>{topics[topic].guide}</p>
       {topic === "credits" && (
         <>
@@ -221,7 +223,7 @@ export function SupportReview({
         mark([]);
       }
     } catch (e) {
-      notify(String(e));
+      notify(errorMessage(e));
     } finally {
       wait(false);
     }
@@ -250,7 +252,7 @@ export function SupportReview({
     if (saved) notify(title);
     return saved;
   }
-  function submit(submittedAt: number, send = false) {
+  async function submit(submittedAt: number, send = false) {
     if (
       shared &&
       action === "Closed" &&
@@ -278,6 +280,10 @@ export function SupportReview({
       return notify("Complete the evidence checks before closing.");
     if (!note.trim() || closed) return;
     if (!shared && ref && !rejected && problem) return notify(problem);
+    if (escalate && shared && !desk.receivingTeams?.includes(team))
+      return notify(
+        "Select a team with another executive available to accept.",
+      );
     if (escalate && (!follow || Date.parse(follow) <= submittedAt))
       return notify("Choose a future follow-up time.");
     if (action === "Closed" && !rejected && problem) return notify(problem);
@@ -300,7 +306,7 @@ export function SupportReview({
       shared &&
       send &&
       (!text.trim() ||
-        !window.confirm(
+        !(await confirmAction(
           (ticket.owner && ticket.owner !== desk.agent
             ? "Assigned to " + ticket.owner + " · "
             : "") +
@@ -313,7 +319,9 @@ export function SupportReview({
             (follow && action !== "Closed"
               ? "\nNext update · " + stamp(Date.parse(follow))
               : ""),
-        ))
+          action === "Closed" ? "Send resolution and close" : "Send update",
+          action === "Closed" ? "Send & close" : "Send update",
+        )))
     )
       return;
     if (shared) {
@@ -442,20 +450,31 @@ export function SupportReview({
             className="control"
             value={topic}
             disabled={busy}
-            onChange={(e) => {
+            onChange={async (e) => {
+              const nextTopic = e.target.value;
               if (
-                e.target.value === "general" &&
+                nextTopic === "general" &&
                 desk.agents.length < 2 &&
-                !confirm(
+                !(await confirmAction(
                   "No second reviewer is available. Verified closure will be blocked until another agent approves or you restore the category. Continue?",
-                )
+                  "Reclassify to General support",
+                  "Continue",
+                ))
               )
                 return;
-              const note = window.prompt(
-                "Explain the change. Linked evidence and checks will reset.",
-              );
-              if (note?.trim())
-                void remote("topic", { topic: e.target.value, note });
+              const reasonNote = await promptAction({
+                title: "Reclassify support area",
+                message:
+                  "Explain the change to " +
+                  topics[nextTopic as Topic].label +
+                  ". Linked evidence and checks will reset.",
+                inputLabel: "Reason for change",
+                inputPlaceholder: "Why does this case belong in this area?",
+                inputRequired: true,
+                confirmLabel: "Reclassify",
+              });
+              if (reasonNote?.trim())
+                void remote("topic", { topic: nextTopic, note: reasonNote });
             }}
           >
             {areas(person.role).map((k) => (
@@ -488,10 +507,12 @@ export function SupportReview({
           {ticket.correction.by !== desk.agent && !closed && (
             <button
               className="secondary"
-              onClick={() => {
+              onClick={async () => {
                 if (
-                  confirm(
+                  await confirmAction(
                     "Confirm that this enquiry requires general support only?",
+                    "Approve category correction",
+                    "Approve",
                   )
                 )
                   void remote("approveCorrection", {});
@@ -540,30 +561,29 @@ export function SupportReview({
             <select
               className="control"
               value={ticket.owner || ""}
-              onChange={(e) =>
-                (!ticket.owner ||
-                  window.confirm(
+              onChange={async (e) => {
+                const nextOwner = e.target.value;
+                if (
+                  !ticket.owner ||
+                  (await confirmAction(
                     "Transfer from " +
                       ticket.owner +
                       " to " +
-                      (e.target.value || "Unassigned") +
+                      (nextOwner || "Unassigned") +
                       "?",
-                  )) &&
-                update(
-                  "Owner changed",
-                  { owner: e.target.value },
-                  e.target.value || "Unassigned",
+                    "Transfer ticket",
+                    "Transfer",
+                  ))
                 )
-              }
+                  update(
+                    "Owner changed",
+                    { owner: nextOwner },
+                    nextOwner || "Unassigned",
+                  );
+              }}
             >
               <option value="">Unassigned</option>
-              {Array.from(
-                new Set([
-                  ...(shared ? desk.agents : [user.name]),
-                  ...teams,
-                  ticket.owner,
-                ]),
-              )
+              {Array.from(new Set([...desk.agents, ...teams, ticket.owner]))
                 .filter(Boolean)
                 .map((s) => (
                   <option key={s}>{s}</option>
@@ -691,7 +711,7 @@ export function SupportReview({
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            submit(
+            void submit(
               Date.now(),
               (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") ===
                 "send",
@@ -727,12 +747,25 @@ export function SupportReview({
                 Receiving team
                 <select
                   className="control"
-                  value={team}
+                  required
+                  value={
+                    shared && !desk.receivingTeams?.includes(team) ? "" : team
+                  }
                   onChange={(e) => route(e.target.value)}
                 >
-                  {Object.values(topics).map((x) => (
-                    <option key={x.queue}>{x.queue}</option>
-                  ))}
+                  <option disabled value="">
+                    Choose a receiving team
+                  </option>
+                  {teams.map((name) => {
+                    const unavailable =
+                      shared && !desk.receivingTeams?.includes(name);
+                    return (
+                      <option key={name} value={name} disabled={unavailable}>
+                        {name}
+                        {unavailable ? " · No other executive" : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
             </>
@@ -826,7 +859,7 @@ export function SupportReview({
             <fieldset className="detail">
               <legend>Verify evidence · {ref || "No linked record"}</legend>
               {verification[topic].map((k) => (
-                <label key={k}>
+                <label key={k} className="inline-check">
                   <input
                     type="checkbox"
                     checked={checks.includes(k)}
@@ -838,7 +871,7 @@ export function SupportReview({
                       )
                     }
                   />{" "}
-                  {k}
+                  <span>{k}</span>
                 </label>
               ))}
             </fieldset>
@@ -872,6 +905,7 @@ export function SupportReview({
             <textarea
               className="control"
               rows={3}
+              maxLength={4000}
               value={note}
               onChange={(e) => {
                 if (!note && !text) acknowledge(ticket.revision || "");

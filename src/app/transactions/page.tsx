@@ -120,11 +120,13 @@ export default function Transactions() {
               onChange={(e) => set(e.target.value)}
             />
           </div>
-          <div className="row">
+          <div className="row flex-nowrap overflow-x-auto pb-1">
             {tabs.map((x) => (
               <button
                 key={x}
-                className={filter === x ? "primary" : "secondary"}
+                className={
+                  (filter === x ? "primary" : "secondary") + " shrink-0"
+                }
                 aria-pressed={filter === x}
                 onClick={() => choose(x)}
               >
@@ -132,7 +134,19 @@ export default function Transactions() {
               </button>
             ))}
           </div>
-          {!rows(filter).length && "No matching transactions."}
+          {!rows(filter).length && (
+            <p className="py-6 text-center text-sm text-[#5c7488]">
+              No matching transactions.
+            </p>
+          )}
+          {rows(filter).length > 0 && (
+            <div className="record-head" aria-hidden="true">
+              <span>Transaction &amp; user</span>
+              <span>Type &amp; amount</span>
+              <span>Status</span>
+              <span>Fulfillment</span>
+            </div>
+          )}
           {rows(filter).map((t) => (
             <div key={t.txnId} className="record">
               <strong>
@@ -148,7 +162,14 @@ export default function Transactions() {
                 </small>
               </div>
               <span
-                className={"tag " + (t.status === "Successful" ? "ok" : "warn")}
+                className={
+                  "tag " +
+                  (t.status === "Successful"
+                    ? "ok"
+                    : t.status === "Failed"
+                      ? "urgent"
+                      : "warn")
+                }
               >
                 {t.status}
               </span>

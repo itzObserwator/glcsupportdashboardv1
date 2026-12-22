@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { act } from "@/lib/deskClient";
+import { errorMessage } from "@/lib/desk";
 import { stamp } from "@/lib/workspace";
 
 export function Reopen({ id, ticket }: { id: string; ticket?: string }) {
@@ -38,7 +39,7 @@ export function Reopen({ id, ticket }: { id: string; ticket?: string }) {
           try {
             await act("reopen", id, { followUp });
           } catch (e) {
-            setError(String(e));
+            setError(errorMessage(e));
           } finally {
             setBusy(false);
           }

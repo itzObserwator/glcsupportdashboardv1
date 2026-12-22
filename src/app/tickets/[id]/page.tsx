@@ -14,12 +14,15 @@ import {
   type TicketItem,
   type ThreadMsg,
 } from "@/lib/ticketsStore";
+import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { useDesk, act } from "@/lib/deskClient";
 import { ticketStatus } from "@/lib/desk";
 import { useRecord, stamp } from "@/lib/workspace";
 export default function TicketPage() {
   const desk = useDesk();
   const back = useSearchParams().get("back");
+  const overview =
+    process.env.NEXT_PUBLIC_GLC_ADMIN === "1" && back?.startsWith("/?queue=");
   const { id } = useParams(),
     ticket = useTickets().find((t) => t.id === id);
   return (
@@ -28,9 +31,13 @@ export default function TicketPage() {
       <div className="workspace">
         <Link
           className="text-link"
-          href={back?.startsWith("/tickets?") ? back : "/tickets"}
+          href={
+            back && (overview || back.startsWith("/tickets?"))
+              ? back
+              : "/tickets"
+          }
         >
-          ← Back to tickets
+          ← Back to {overview ? "overview" : "tickets"}
         </Link>
         {ticket ? (
           <Case key={ticket.id} ticket={ticket} />
@@ -66,9 +73,11 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
       if (
         convo.owner &&
         convo.owner !== (desk.agent || previewAgent) &&
-        !window.confirm(
+        !(await confirmAction(
           "Send a reply on a ticket assigned to " + convo.owner + "?",
-        )
+          "Reply on assigned ticket",
+          "Send reply",
+        ))
       )
         return false;
       await act("reply", convo.id, {
@@ -92,7 +101,7 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
   return (
     <div className="split">
       <section className="panel stack thread xl:sticky xl:top-24">
-        <div className="flex items-center justify-between gap-1 md:hidden">
+        <div className="flex items-center justify-between gap-1">
           <strong className="select-all break-all">{t.id}</strong>
           <button
             className="text-link shrink-0"

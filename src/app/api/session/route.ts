@@ -1,7 +1,15 @@
 import { teams } from "@/lib/desk";
 import { cookies } from "next/headers";
 import { randomBytes, scryptSync } from "node:crypto";
-import { status, load, store, verify, digest } from "@/lib/sessionServer";
+import {
+  status,
+  load,
+  store,
+  verify,
+  digest,
+  adminHost,
+  sessionCookie,
+} from "@/lib/sessionServer";
 export async function GET() {
   return Response.json(await status(), {
     headers: { "Cache-Control": "no-store" },
@@ -32,17 +40,22 @@ export async function POST(req: Request) {
   };
   const me = await status();
   const error = (error: string) => Response.json({ error }, { status: 400 });
+  if (adminHost && action === "login" && name && name !== "Support lead")
+    return error("Only the support lead can sign in to this dashboard.");
   const member = data?.agents?.find(
     (a) => a.name === (action === "login" ? name : me.agent),
   );
   if (action === "logout") {
     if (data && me.active) {
-      const target = member || data;
-      delete target.session;
-      delete target.expires;
+      if (adminHost) delete data.admin;
+      else {
+        const target = member || data;
+        delete target.session;
+        delete target.expires;
+      }
       store(data);
     }
-    jar.set("glc-session", "ended", { ...options, maxAge: 31536000 });
+    jar.set(sessionCookie, "ended", { ...options, maxAge: 31536000 });
   } else {
     if (
       typeof password !== "string" ||
@@ -106,16 +119,18 @@ export async function POST(req: Request) {
       const salt = randomBytes(16).toString("hex"),
         changes = { salt, hash: scryptSync(next, salt, 64).toString("hex") };
       if (member) Object.assign(member, changes);
-      else credentials = { ...data, ...changes };
+      else {
+        // A lead password rotation invalidates both dashboard sessions.
+        credentials = { agents: data?.agents, ...changes };
+      }
     }
     if (credentials) {
-      Object.assign(member || credentials, {
-        session: digest(token),
-        expires: Date.now() + 28800000,
-      });
+      const auth = { session: digest(token), expires: Date.now() + 28800000 };
+      if (adminHost) credentials.admin = auth;
+      else Object.assign(member || credentials, auth);
       store(credentials);
     }
-    jar.set("glc-session", token, { ...options, maxAge: 28800 });
+    jar.set(sessionCookie, token, { ...options, maxAge: 28800 });
   }
   return Response.json(await status());
 }

@@ -16,41 +16,32 @@ import {
   demoTickets,
   type DashboardTicket,
 } from "@/lib/dashboardDemo";
-import { useState } from "react";
-import { Ticket, Clock, Hourglass } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import {
+  EASE_OUT,
+  animateBarsY,
+  animateNumber,
+  animateStagger,
+  prefersReducedMotion,
+} from "@/lib/motion";
+import { Ticket, Clock, Hourglass, ChevronDown } from "lucide-react";
+import { SupportAdmin } from "@/components/admin/SupportAdmin";
 import { AppShell } from "@/components/layout/AppShell";
+import { MetricValues } from "@/components/MetricValues";
+import { ChartMark } from "@/components/ChartMark";
 import { TopBar } from "@/components/layout/TopBar";
 import { ChatMetrics } from "@/components/tickets/ChatMetrics";
 import { stamp } from "@/lib/workspace";
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-const FULL_MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
+import {
+  chartRange,
+  localDate,
+  periods,
+  type Dates,
+  type Period,
+} from "@/lib/chartRange";
+
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const HOURS = [
   "8am",
@@ -95,6 +86,14 @@ const userTypes = [
     color: "#93bfe2",
   },
 ] as const;
+function durationLabel(hours: number) {
+  const minutes = Math.round(hours * 60);
+  if (minutes === 0 && hours > 0) return "<1 min";
+  if (minutes < 60) return minutes + " min";
+  const rest = minutes % 60;
+  return Math.floor(minutes / 60) + "h" + (rest ? " " + rest + "m" : "");
+}
+
 type Point = { x: number; y: number };
 function smoothPath(points: Point[]) {
   return points.reduce((path, point, i) => {
@@ -150,19 +149,27 @@ function Card({
   );
 }
 export default function DashboardPage() {
+  return process.env.NEXT_PUBLIC_GLC_ADMIN === "1" ? (
+    <SupportAdmin />
+  ) : (
+    <ExecutiveDashboard />
+  );
+}
+
+function ExecutiveDashboard() {
   const workspace = useTickets(),
     desk = useDesk(),
     clock = useClock();
   const sample = desk.version === -1;
-  const now = sample
-    ? demoNow
-    : workspace.reduce(
-        (at, t) => Math.max(at, t.opened || 0, t.updated || 0, t.closedAt || 0),
-        clock,
-      );
-  const tickets: DashboardTicket[] = sample
-    ? demoTickets
-    : workspace.map((t) => ({ ...t, opened: opened(t), deadline: due(t) }));
+  const now = workspace.reduce(
+    (at, t) => Math.max(at, t.opened || 0, t.updated || 0, t.closedAt || 0),
+    clock,
+  );
+  const tickets: DashboardTicket[] = workspace.map((t) => ({
+    ...t,
+    opened: opened(t),
+    deadline: due(t),
+  }));
   const openAt = (t: DashboardTicket, d: number) =>
     t.opened <= d &&
     (t.closures ?? (t.closedAt ? [t.closedAt] : [])).filter((at) => at <= d)
@@ -170,9 +177,19 @@ export default function DashboardPage() {
   const [heatIndex, focusCell] = useState(0);
   const live = tickets.filter((t) => t.stage !== "closed");
   const closed = tickets.flatMap(closureEvents).filter((x) => !x.rejected);
-  const avg = closed.reduce((n, t) => n + t.hours, 0) / (closed.length || 1);
+  const sampleClosures =
+    sample && !closed.length
+      ? demoTickets.flatMap(closureEvents).filter((x) => !x.rejected)
+      : closed;
+  const avg =
+    sampleClosures.reduce((n, t) => n + t.hours, 0) /
+    (sampleClosures.length || 1);
   const day = 86400000;
   const days = Array.from({ length: 7 }, (_, i) => now - (6 - i) * day);
+  const resolutionDays =
+    sample && !closed.length
+      ? Array.from({ length: 7 }, (_, i) => demoNow - (6 - i) * day)
+      : days;
   const snapshots = days.map((at) =>
     at === now ? live : tickets.filter((t) => openAt(t, at)),
   );
@@ -181,14 +198,19 @@ export default function DashboardPage() {
       items.filter((t) => overSevenDays(openSince(t, days[i]), days[i])).length,
   );
   const aged = backlog.at(-1)!;
+  const usingSampleAvg = sample && !closed.length;
   const KPIS = [
     {
       label: "Open Tickets",
       period: "Current",
+      scopeLabel: sample ? "Local queue" : "",
+      note: sample
+        ? "Matches the " + live.length + " open tickets in /tickets."
+        : undefined,
       icon: Ticket,
       value: live.length,
       href: live.length ? "/tickets" : undefined,
-      trend: sample ? "Open" : "Queue",
+      trend: sample ? "Local queue" : "Queue",
       caption: "Open",
       unit: " open",
       decimals: 0,
@@ -197,15 +219,26 @@ export default function DashboardPage() {
     {
       label: "Avg. Resolution Time",
       period: "All time",
+      scopeLabel: usingSampleAvg ? "Illustrative sample" : "",
+      note: usingSampleAvg
+        ? "Computed from the illustrative sample dataset (" +
+          sampleClosures.length.toLocaleString("en-IN") +
+          " closures), separate from the " +
+          workspace.length +
+          " local tickets in /tickets."
+        : undefined,
       icon: Clock,
-      value: closed.length ? avg.toFixed(1) + " h" : "—",
+      value: sampleClosures.length ? avg.toFixed(1) + " h" : "—",
       href: closed.length ? "/reports?events=resolved" : undefined,
-      trend: closed.length.toLocaleString("en-IN") + " solved",
-      caption: "Mean hours",
+      trend: sampleClosures.length.toLocaleString("en-IN") + " solved",
+      caption: usingSampleAvg ? "Sample mean hours" : "Mean hours",
       unit: " h",
       decimals: 1,
-      bars: days.map((end) => {
-        const events = closed.filter((x) => x.at <= end && x.at > end - day);
+      barDays: resolutionDays,
+      bars: resolutionDays.map((end) => {
+        const events = sampleClosures.filter(
+          (x) => x.at <= end && x.at > end - day,
+        );
         return events.length
           ? events.reduce((sum, x) => sum + x.hours, 0) / events.length
           : -1;
@@ -214,6 +247,10 @@ export default function DashboardPage() {
     {
       label: "Open over 7 days",
       period: "Current",
+      scopeLabel: sample ? "Local queue" : "",
+      note: sample
+        ? "Matches the local queue in /tickets (separate from illustrative charts)."
+        : undefined,
       icon: Hourglass,
       value: aged,
       href: aged
@@ -228,37 +265,207 @@ export default function DashboardPage() {
       bars: backlog,
     },
   ];
-  const [activeMonth, setActiveMonth] = useState<number | null>(null);
-  const [period, setPeriod] = useState("Year");
+  const [activeBin, setActiveBin] = useState<number | null>(null);
+  const [period, setPeriod] = useState<Period>("Last 7 days");
+  const [custom, setCustom] = useState<Dates>();
+  const [editing, setEditing] = useState<Dates>();
   const [heatSelection, setHeatSelection] = useState<number | null>(null);
-  const quarter = period === "Quarter";
-  const first = Math.floor(new Date(now + 19800000).getUTCMonth() / 3) * 3;
-  const indices = quarter
-    ? [first, first + 1, first + 2]
-    : MONTHS.map((_, i) => i);
-  const localDate = (n: number) => new Date(n + 19800000);
-  const year = sample ? 2026 : localDate(now).getUTCFullYear();
-  const month = (n: number) =>
-    localDate(n).getUTCFullYear() === year ? localDate(n).getUTCMonth() : -1;
-  const OPENED = MONTHS.map(
-    (_, m) => tickets.filter((t) => month(t.opened) === m).length,
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const ready = !!desk.version && !!clock;
+  const rangeKey = `${sample}:${period}:${custom?.from || ""}:${custom?.to || ""}`;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!ready || !root || prefersReducedMotion()) return;
+    const ctx = gsap.context(() => {
+      animateStagger(root, ".dashboard-kpis .kpi-card", {
+        y: 14,
+        duration: 0.44,
+        stagger: 0.065,
+      });
+      animateStagger(root, ".dashboard-analytics > article", {
+        y: 16,
+        duration: 0.48,
+        stagger: 0.08,
+        delay: 0.12,
+      });
+      animateStagger(root, ".dashboard-lower > article", {
+        y: 16,
+        duration: 0.48,
+        stagger: 0.08,
+        delay: 0.22,
+      });
+      animateBarsY(root, ".kpi-sparkline span", 0.18);
+      root
+        .querySelectorAll<HTMLElement>("[data-kpi-num]")
+        .forEach((el) => {
+          const val = Number(el.dataset.kpiNum);
+          const decimals = Number(el.dataset.kpiDecimals || 0);
+          const suffix = el.dataset.kpiSuffix || "";
+          animateNumber(el, val, { decimals, suffix, duration: 0.72 });
+        });
+    }, root);
+    const cards = Array.from(
+      root.querySelectorAll<HTMLElement>(".kpi-card"),
+    );
+    const cleanups = cards.map((card) => {
+      const enter = () =>
+        gsap.to(card, { y: -2, duration: 0.2, ease: EASE_OUT });
+      const leave = () =>
+        gsap.to(card, {
+          y: 0,
+          duration: 0.24,
+          ease: EASE_OUT,
+          clearProps: "transform",
+        });
+      card.addEventListener("mouseenter", enter);
+      card.addEventListener("mouseleave", leave);
+      return () => {
+        card.removeEventListener("mouseenter", enter);
+        card.removeEventListener("mouseleave", leave);
+      };
+    });
+    return () => {
+      cleanups.forEach((fn) => fn());
+      ctx.revert();
+    };
+  }, [ready]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!ready || !root || prefersReducedMotion()) return;
+    const ctx = gsap.context(() => {
+      const line = root.querySelector<SVGPathElement>("[data-activity-line]");
+      if (line) {
+        const length = line.getTotalLength();
+        gsap.fromTo(
+          line,
+          { strokeDasharray: length, strokeDashoffset: length },
+          {
+            strokeDashoffset: 0,
+            duration: 0.7,
+            ease: EASE_OUT,
+            clearProps: "strokeDasharray,strokeDashoffset",
+          },
+        );
+      }
+      const areaFill = root.querySelector<SVGElement>("[data-activity-area]");
+      if (areaFill)
+        gsap.fromTo(
+          areaFill,
+          { autoAlpha: 0 },
+          { autoAlpha: 1, duration: 0.55, delay: 0.14, ease: EASE_OUT },
+        );
+      const resolvedLine = root.querySelector<SVGElement>(
+        "[data-activity-resolved]",
+      );
+      if (resolvedLine)
+        gsap.fromTo(
+          resolvedLine,
+          { autoAlpha: 0 },
+          { autoAlpha: 1, duration: 0.55, delay: 0.2, ease: EASE_OUT },
+        );
+      const donut = root.querySelector<SVGGElement>("[data-donut-slices]");
+      if (donut)
+        gsap.fromTo(
+          donut,
+          { scale: 0.92, rotation: -16, svgOrigin: "160 160", autoAlpha: 0.4 },
+          {
+            scale: 1,
+            rotation: 0,
+            svgOrigin: "160 160",
+            autoAlpha: 1,
+            duration: 0.62,
+            ease: EASE_OUT,
+            clearProps: "transform,opacity,visibility",
+          },
+        );
+      const cells = root.querySelectorAll(".heatmap-row button");
+      if (cells.length)
+        gsap.fromTo(
+          cells,
+          { autoAlpha: 0, scale: 0.84 },
+          {
+            autoAlpha: 1,
+            scale: 1,
+            duration: 0.28,
+            stagger: { amount: 0.28, from: "start" },
+            ease: EASE_OUT,
+            clearProps: "transform,opacity,visibility",
+          },
+        );
+      animateBarsY(root, ".solved-bar:has(i)", 0.1);
+    }, root);
+    return () => ctx.revert();
+  }, [ready, rangeKey]);
+  useEffect(() => {
+    const tip = tooltipRef.current;
+    if (activeBin === null || !tip || prefersReducedMotion()) return;
+    const tween = gsap.fromTo(
+      tip,
+      { autoAlpha: 0, y: -4, scale: 0.96 },
+      {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.18,
+        ease: EASE_OUT,
+        clearProps: "transform,opacity,visibility",
+      },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [activeBin]);
+  function selectPeriod(value: Period, dates?: Dates) {
+    setPeriod(value);
+    setCustom(dates);
+    setEditing(undefined);
+    setActiveBin(null);
+    setHeatSelection(null);
+  }
+  if (!desk.version || !clock)
+    return (
+      <AppShell>
+        <TopBar />
+        <div className="dashboard-content" role="status">
+          {desk.error || "Loading dashboard…"}
+        </div>
+      </AppShell>
+    );
+  const chartTickets = sample ? demoTickets : tickets;
+  const chartClosures = sample
+    ? demoTickets.flatMap(closureEvents).filter((x) => !x.rejected)
+    : closed;
+  const windowRange = chartRange(sample ? demoNow : now, period, custom);
+  const { start, until, indexOf, bins } = windowRange;
+  const indices = bins.map((_, i) => i);
+  const periodTickets = chartTickets.filter(
+    (t) => t.opened && t.opened >= start && t.opened < until,
   );
-  const RESOLVED = MONTHS.map(
-    (_, m) => closed.filter((t) => month(t.at) === m).length,
-  );
-  const maximum = Math.ceil(Math.max(6, ...OPENED, ...RESOLVED) / 6) * 6;
-
-  const range =
-    (sample ? "Sample" : "Shared") +
-    " · " +
-    MONTHS[indices[0]] +
-    " – " +
-    MONTHS[indices.at(-1)!] +
-    " " +
-    year;
-  const periodTickets = tickets.filter((t) =>
-    indices.includes(month(t.opened)),
-  );
+  const openedCounts = bins.map(() => 0);
+  const resolvedCounts = bins.map(() => 0);
+  for (const ticket of periodTickets) openedCounts[indexOf(ticket.opened)]++;
+  const solvedHours = bins.map(() => 0);
+  const durations: number[] = [];
+  for (const event of chartClosures) {
+    if (event.at < start || event.at >= until) continue;
+    const i = indexOf(event.at);
+    resolvedCounts[i]++;
+    solvedHours[i] += event.hours;
+    durations.push(event.hours);
+  }
+  const solved = durations.length;
+  durations.sort((a, b) => a - b);
+  const median = solved
+    ? (durations[Math.floor((solved - 1) / 2)] +
+        durations[Math.floor(solved / 2)]) /
+      2
+    : 0;
+  const solvedStep = Math.ceil(Math.max(1, ...resolvedCounts) / 4);
+  const solvedMax = solvedStep * 4;
+  const maximum =
+    Math.ceil(Math.max(6, ...openedCounts, ...resolvedCounts) / 6) * 6;
+  const range = (sample ? "Sample" : "Shared") + " · " + windowRange.label;
   // Chat tickets record the customer's role separately from the support agent who opened them.
   const counts = userTypes.map(
     (c) =>
@@ -294,126 +501,228 @@ export default function DashboardPage() {
     HOURS.map((_, h) => slots[d * HOURS.length + h].length),
   );
   const outside = periodTickets.length - slots.flat().length;
-  const unknown = tickets.filter((t) => !t.opened).length;
+  const unknown = chartTickets.filter((t) => !t.opened).length;
   const peak = Math.max(1, ...HEATMAP.flat());
   const dayIndex = Math.floor((heatSelection ?? 0) / HOURS.length);
   const hourIndex = (heatSelection ?? 0) % HOURS.length;
-  const plottedMonth =
-    activeMonth !== null && indices.includes(activeMonth)
-      ? activeMonth
-      : localDate(now).getUTCMonth();
+  const plottedBin =
+    activeBin !== null && activeBin < bins.length ? activeBin : bins.length - 1;
   const xy = (value: number, index: number): Point => ({
     x: 24 + (index / (indices.length - 1)) * 498,
     y: 198 - (value / maximum) * 180,
   });
-  const openedPoints = indices.map((m, i) => xy(OPENED[m], i));
-  const resolvedPoints = indices.map((m, i) => xy(RESOLVED[m], i));
-  const selectedPoint = openedPoints[indices.indexOf(plottedMonth)];
+  const openedPoints = indices.map((m, i) => xy(openedCounts[m], i));
+  const resolvedPoints = indices.map((m, i) => xy(resolvedCounts[m], i));
+  const selectedPoint = openedPoints[plottedBin];
   const openedPath = smoothPath(openedPoints);
 
   return (
     <AppShell>
       <TopBar />
-      <div className="dashboard-content">
+      <div className="dashboard-content" ref={rootRef} data-gsap-root="">
         {!sample && <ChatMetrics />}
         <section
           className="dashboard-kpis"
           aria-label="Key performance indicators"
         >
-          {KPIS.map((kpi, i) => (
-            <Card href={sample ? undefined : kpi.href} key={kpi.label}>
-              <div className="kpi-heading">
-                <span>· {String(i + 1).padStart(2, "0")}</span>
-                <span className="kpi-icon">
-                  <kpi.icon size={16} strokeWidth={1.5} />
-                </span>
-              </div>
-              <div className="kpi-metric">
-                <h2>
-                  {kpi.label} · {kpi.period}
-                  {sample ? " · Sample" : ""}
-                </h2>
-                <div>
-                  <strong>
-                    {typeof kpi.value === "number"
-                      ? kpi.value.toLocaleString("en-IN")
-                      : kpi.value}
-                  </strong>
-                  <span className="dashboard-trend">{kpi.trend}</span>
-                </div>
-              </div>
-              {kpi.bars.some((v) => v >= 0) && tickets.length > 0 ? (
-                <>
-                  <div
-                    className="kpi-sparkline"
-                    role="img"
-                    aria-label={kpi.bars
-                      .map(
-                        (v, i) =>
-                          stamp(days[i]) +
-                          " " +
-                          (v < 0
-                            ? "No data"
-                            : v.toFixed(kpi.decimals) + kpi.unit),
-                      )
-                      .join(", ")}
-                  >
-                    {kpi.bars.map((height, j) => (
-                      <span
-                        key={j}
-                        title={
-                          stamp(days[j]) +
-                          " · " +
-                          (height < 0
-                            ? "No data"
-                            : height.toFixed(kpi.decimals) + kpi.unit)
+          {KPIS.map((kpi, i) => {
+            const kpiDays = kpi.barDays ?? days;
+            const hasBars =
+              kpi.bars.some((v) => v >= 0) &&
+              (tickets.length > 0 || (i === 1 && sampleClosures.length > 0));
+            return (
+              <MetricValues
+                key={kpi.label}
+                label={kpi.label}
+                note={kpi.note}
+                values={
+                  hasBars
+                    ? kpi.bars.map((v, j) => [
+                        stamp(kpiDays[j]),
+                        v < 0 ? "No data" : v.toFixed(kpi.decimals) + kpi.unit,
+                      ])
+                    : []
+                }
+              >
+                <Card href={kpi.href}>
+                  <div className="kpi-heading">
+                    <span>· {String(i + 1).padStart(2, "0")}</span>
+                    <span className="kpi-icon">
+                      <kpi.icon size={16} strokeWidth={1.5} />
+                    </span>
+                  </div>
+                  <div className="kpi-metric">
+                    <h2>
+                      {kpi.label} · {kpi.period}
+                      {kpi.scopeLabel ? " · " + kpi.scopeLabel : ""}
+                    </h2>
+                    <div>
+                      <strong
+                        data-kpi-num={
+                          typeof kpi.value === "number"
+                            ? kpi.value
+                            : sampleClosures.length
+                              ? avg.toFixed(1)
+                              : undefined
                         }
-                        style={{
-                          background: height < 0 ? "#e2e8f0" : undefined,
-                          height:
-                            height < 0
-                              ? 2
-                              : 3 + (42 * height) / Math.max(1, ...kpi.bars),
-                        }}
-                      />
-                    ))}
+                        data-kpi-decimals={kpi.decimals}
+                        data-kpi-suffix={
+                          typeof kpi.value === "number" ? "" : " h"
+                        }
+                      >
+                        {typeof kpi.value === "number"
+                          ? kpi.value.toLocaleString("en-IN")
+                          : kpi.value}
+                      </strong>
+                      <span className="dashboard-trend">{kpi.trend}</span>
+                    </div>
                   </div>
-                  <div className="kpi-caption">
-                    <span>{kpi.caption} · last 7 days</span>
-                    <span>{sample ? "21 Dec" : "now"}</span>
-                  </div>
-                </>
-              ) : (
-                <small>
-                  {i === 1
-                    ? "No successful closures in the last 7 days"
-                    : "No tickets yet"}
-                </small>
-              )}
-            </Card>
-          ))}
+                  {hasBars ? (
+                    <>
+                      <div
+                        className="kpi-sparkline"
+                        role="img"
+                        aria-label={kpi.bars
+                          .map(
+                            (v, j) =>
+                              stamp(kpiDays[j]) +
+                              " " +
+                              (v < 0
+                                ? "No data"
+                                : v.toFixed(kpi.decimals) + kpi.unit),
+                          )
+                          .join(", ")}
+                      >
+                        {kpi.bars.map((height, j) => (
+                          <span
+                            key={j}
+                            title={
+                              stamp(kpiDays[j]) +
+                              " · " +
+                              (height < 0
+                                ? "No data"
+                                : height.toFixed(kpi.decimals) + kpi.unit)
+                            }
+                            style={{
+                              background: height < 0 ? "#e2e8f0" : undefined,
+                              height:
+                                height < 0
+                                  ? 2
+                                  : 3 +
+                                    (42 * height) / Math.max(1, ...kpi.bars),
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <div className="kpi-caption">
+                        <span>{kpi.caption} · last 7 days</span>
+                        <span>now</span>
+                      </div>
+                    </>
+                  ) : (
+                    <small>
+                      {i === 1
+                        ? "No successful closures in the last 7 days"
+                        : "No tickets yet"}
+                    </small>
+                  )}
+                </Card>
+              </MetricValues>
+            );
+          })}
         </section>
 
         <p className="mt-4 text-xs text-slate-600">
           Ticket age starts when a ticket opens or reopens. Each bar shows the
           count or average for that day.
         </p>
-        <label className="row between text-sm text-slate-600">
-          Chart period · {range}
-          <select
-            className="rounded-full border border-blue-300 bg-white px-4 py-2"
-            aria-label="Select activity period"
-            value={period}
-            onChange={(e) => {
-              setPeriod(e.target.value);
-              setActiveMonth(null);
-              setHeatSelection(null);
+        <div className="row between mt-4 text-sm text-slate-600">
+          <span aria-live="polite">
+            {sample
+              ? "Illustrative charts · Separate from the " +
+                workspace.length +
+                " local queue tickets"
+              : "Charts"}{" "}
+            · {windowRange.label} IST · {windowRange.grouping}
+          </span>
+          <div className="row">
+            {period === "Custom range" && !editing && (
+              <button
+                className="text-link"
+                onClick={() => setEditing(windowRange.dates)}
+              >
+                Edit dates
+              </button>
+            )}
+            <span className="relative inline-flex items-center">
+              <select
+                className="rounded-full border border-[#cfdeeb] bg-white appearance-none pl-4 pr-10 py-2 text-[13px] font-medium text-[#203e56] hover:border-[#8bbde3]"
+                aria-label="Chart date range"
+                value={editing ? "Custom range" : period}
+                onChange={(e) => {
+                  const next = e.target.value as Period;
+                  if (next === "Custom range") setEditing(windowRange.dates);
+                  else selectPeriod(next);
+                }}
+              >
+                {periods.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                size={16}
+                className="pointer-events-none absolute right-3"
+              />
+            </span>
+          </div>
+        </div>
+        {editing && (
+          <form
+            className="row mt-3 justify-end rounded-2xl bg-white p-4 text-sm"
+            aria-label="Custom chart dates"
+            onSubmit={(e) => {
+              e.preventDefault();
+              selectPeriod("Custom range", editing);
             }}
           >
-            <option>Year</option>
-            <option>Quarter</option>
-          </select>
-        </label>
+            <label>
+              From
+              <input
+                type="date"
+                className="control"
+                required
+                name="from"
+                max={windowRange.today}
+                value={editing.from}
+                onChange={(e) =>
+                  setEditing({ ...editing, from: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              To
+              <input
+                type="date"
+                className="control"
+                required
+                name="to"
+                min={editing.from}
+                max={windowRange.today}
+                value={editing.to}
+                onChange={(e) => setEditing({ ...editing, to: e.target.value })}
+              />
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setEditing(undefined)}
+            >
+              Cancel
+            </button>
+            <button className="primary">Apply dates</button>
+          </form>
+        )}
         <section className="dashboard-analytics" aria-label="Support analytics">
           <article className="dashboard-panel activity-panel">
             <div className="panel-heading">
@@ -422,7 +731,7 @@ export default function DashboardPage() {
                 <p>{range}</p>
               </div>
             </div>
-            {!indices.some((i) => OPENED[i] || RESOLVED[i]) ? (
+            {!indices.some((i) => openedCounts[i] || resolvedCounts[i]) ? (
               <p className="empty-chart">No activity during this period.</p>
             ) : (
               <>
@@ -437,28 +746,29 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 <div
-                  className={"activity-chart " + (quarter ? "" : "year-chart")}
-                  onMouseLeave={() => setActiveMonth(null)}
-                  onBlur={() => setActiveMonth(null)}
+                  className="activity-chart"
+                  onMouseLeave={() => setActiveBin(null)}
+                  onBlur={() => setActiveBin(null)}
                   onKeyDown={(e) => {
-                    if (e.key === "Escape") setActiveMonth(null);
+                    if (e.key === "Escape") setActiveBin(null);
                   }}
                 >
                   <div
+                    ref={tooltipRef}
                     className="activity-tooltip"
-                    hidden={activeMonth === null}
+                    hidden={activeBin === null}
                     style={{
                       left: `${Math.min(65, Math.max(5, (selectedPoint.x / 540) * 100 - 10))}%`,
                     }}
                   >
-                    <b>{FULL_MONTHS[plottedMonth]}</b>
-                    <span>New Tickets Opened : {OPENED[plottedMonth]}</span>
-                    <span>Tickets Resolved : {RESOLVED[plottedMonth]}</span>
+                    <b>{bins[plottedBin].title}</b>
+                    <span>New Tickets Opened: {openedCounts[plottedBin]}</span>
+                    <span>Tickets Resolved: {resolvedCounts[plottedBin]}</span>
                   </div>
                   <svg
                     viewBox="0 0 540 225"
                     role="group"
-                    aria-label={`Tickets opened and resolved by month, ${period.toLowerCase()} view`}
+                    aria-label={`Tickets opened and resolved for ${range}, ${windowRange.grouping} IST`}
                   >
                     <defs>
                       <linearGradient id="activity-blue">
@@ -532,6 +842,7 @@ export default function DashboardPage() {
                         </g>
                       ))}
                     <path
+                      data-activity-area=""
                       d={`${openedPath} L 522 198 L 24 198 Z`}
                       fill="url(#activity-fill)"
                     />
@@ -545,6 +856,7 @@ export default function DashboardPage() {
                       opacity=".09"
                     />
                     <path
+                      data-activity-resolved=""
                       d={smoothPath(resolvedPoints)}
                       fill="none"
                       stroke="url(#activity-dark)"
@@ -560,6 +872,7 @@ export default function DashboardPage() {
                       filter="url(#line-glow)"
                     />
                     <path
+                      data-activity-line=""
                       d={openedPath}
                       fill="none"
                       stroke="url(#activity-blue)"
@@ -577,7 +890,9 @@ export default function DashboardPage() {
                       <g
                         key={m}
                         className={
-                          !quarter && i % 3 !== 0 ? "minor-month" : undefined
+                          bins.length > 4 && i % 3 !== 0
+                            ? "minor-bin"
+                            : undefined
                         }
                       >
                         <text
@@ -587,7 +902,7 @@ export default function DashboardPage() {
                           fontSize="10"
                           fill="#777"
                         >
-                          {MONTHS[m]}
+                          {bins[m].label}
                         </text>
                         <rect
                           x={openedPoints[i].x - 20}
@@ -597,14 +912,14 @@ export default function DashboardPage() {
                           fill="transparent"
                           tabIndex={0}
                           role="button"
-                          aria-label={`${FULL_MONTHS[m]} · ${OPENED[m]} opened · ${RESOLVED[m]} resolved`}
-                          onFocus={() => setActiveMonth(m)}
-                          onMouseEnter={() => setActiveMonth(m)}
-                          onClick={() => setActiveMonth(m)}
+                          aria-label={`${bins[m].title} · ${openedCounts[m]} opened · ${resolvedCounts[m]} resolved`}
+                          onFocus={() => setActiveBin(m)}
+                          onMouseEnter={() => setActiveBin(m)}
+                          onClick={() => setActiveBin(m)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") {
                               e.preventDefault();
-                              setActiveMonth(m);
+                              setActiveBin(m);
                             }
                           }}
                         />
@@ -638,9 +953,9 @@ export default function DashboardPage() {
                           "/tickets?view=All&tier=" +
                           encodeURIComponent(channel.role) +
                           "&from=" +
-                          (Date.UTC(year, indices[0], 1) - 19800000) +
+                          start +
                           "&to=" +
-                          (Date.UTC(year, indices.at(-1)! + 1, 1) - 19800001)
+                          (until - 1)
                         }
                       >
                         {channel.name} · {channel.count} ↗
@@ -690,8 +1005,8 @@ export default function DashboardPage() {
                       />
                     </filter>
                     <radialGradient id="donut-well">
-                      <stop offset="78%" stopColor="#e8f4ed" />
-                      <stop offset="100%" stopColor="#f8f8f8" />
+                      <stop offset="78%" stopColor="#eaf3fb" />
+                      <stop offset="100%" stopColor="#f8fafc" />
                     </radialGradient>
                     <filter
                       id="donut-halo"
@@ -704,8 +1019,8 @@ export default function DashboardPage() {
                         dx="3"
                         dy="7"
                         stdDeviation="9"
-                        floodColor="#84bda3"
-                        floodOpacity=".2"
+                        floodColor="#93bfe2"
+                        floodOpacity=".25"
                       />
                     </filter>
                   </defs>
@@ -719,45 +1034,49 @@ export default function DashboardPage() {
                       strokeWidth="48"
                     />
                   )}
-                  {slices
-                    .slice()
-                    .reverse()
-                    .map((channel) => {
-                      const featured = channel.origin === "user";
-                      const pos = polar(
-                        featured ? 131 : 125,
-                        (channel.start + channel.end) / 2,
-                      );
-                      return (
-                        <g key={channel.name}>
-                          <title>
-                            {channel.name} · {channel.count} tickets ·{" "}
-                            {channel.label}
-                          </title>
-                          <path
-                            d={ringPath(
-                              channel.start,
-                              channel.end,
-                              featured ? 158 : 150,
-                            )}
-                            fill={channel.color}
-                            filter={featured ? "url(#slice-shadow)" : undefined}
-                          />
-                          {channel.end - channel.start >= 20 && (
-                            <text
-                              x={pos.x}
-                              y={pos.y}
-                              textAnchor="middle"
-                              dominantBaseline="central"
-                              fontSize="15"
-                              fill={featured ? "white" : "#20292e"}
-                            >
+                  <g data-donut-slices="">
+                    {slices
+                      .slice()
+                      .reverse()
+                      .map((channel) => {
+                        const featured = channel.origin === "user";
+                        const pos = polar(
+                          featured ? 131 : 125,
+                          (channel.start + channel.end) / 2,
+                        );
+                        return (
+                          <g key={channel.name}>
+                            <title>
+                              {channel.name} · {channel.count} tickets ·{" "}
                               {channel.label}
-                            </text>
-                          )}
-                        </g>
-                      );
-                    })}
+                            </title>
+                            <path
+                              d={ringPath(
+                                channel.start,
+                                channel.end,
+                                featured ? 158 : 150,
+                              )}
+                              fill={channel.color}
+                              filter={
+                                featured ? "url(#slice-shadow)" : undefined
+                              }
+                            />
+                            {channel.end - channel.start >= 20 && (
+                              <text
+                                x={pos.x}
+                                y={pos.y}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                fontSize="15"
+                                fill={featured ? "white" : "#20292e"}
+                              >
+                                {channel.label}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })}
+                  </g>
                   <circle
                     cx="160"
                     cy="160"
@@ -828,8 +1147,11 @@ export default function DashboardPage() {
                   <div className="heatmap-row" key={day}>
                     <span className="heatmap-day">{day}</span>
                     {HEATMAP[d].map((level, h) => (
-                      <button
+                      <ChartMark
                         key={h}
+                        label={day + " · " + HOURS[h] + " IST"}
+                        metric="opened"
+                        count={level}
                         tabIndex={heatIndex === d * 13 + h ? 0 : -1}
                         onFocus={() => focusCell(d * 13 + h)}
                         onKeyDown={(e) => {
@@ -850,8 +1172,6 @@ export default function DashboardPage() {
                           background:
                             HEAT_COLORS[Math.ceil((level * 5) / peak)],
                         }}
-                        title={`${day} ${HOURS[h]} · ${level} opened`}
-                        aria-label={`${day} ${HOURS[h]}: ${level} opened`}
                         onClick={() => setHeatSelection(d * HOURS.length + h)}
                       />
                     ))}
@@ -894,59 +1214,72 @@ export default function DashboardPage() {
                 <p>{range}</p>
               </div>
               <div className="solved-total">
-                {indices
-                  .reduce((n, m) => n + RESOLVED[m], 0)
-                  .toLocaleString("en-IN")}
+                {solved.toLocaleString("en-IN")}
               </div>
             </div>
+            {solved > 0 && (
+              <dl className="solved-summary">
+                <div>
+                  <dt>Daily average</dt>
+                  <dd>{(solved / ((until - start) / day)).toFixed(1)}</dd>
+                </div>
+                <div>
+                  <dt>Avg. resolution</dt>
+                  <dd>
+                    {durationLabel(
+                      solvedHours.reduce((a, b) => a + b, 0) / solved,
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Median resolution</dt>
+                  <dd>{durationLabel(median)}</dd>
+                </div>
+              </dl>
+            )}
             <div className="solved-chart relative">
-              {!indices.some((i) => RESOLVED[i]) && (
+              {solved === 0 ? (
                 <p className="absolute inset-x-6 top-1/3 text-center text-slate-600">
                   No dated resolutions in this period
                 </p>
-              )}
-              {indices.some((i) => RESOLVED[i]) && (
+              ) : (
                 <>
                   <div className="solved-axis">
-                    {[6, 5, 4, 3, 2, 1, 0]
-                      .map((i) => (i * maximum) / 6)
+                    {[4, 3, 2, 1, 0]
+                      .map((i) => i * solvedStep)
                       .map((tick) => (
                         <span key={tick}>{tick}</span>
                       ))}
                   </div>
                   <div
                     className={
-                      "solved-columns " + (quarter ? "" : "year-columns")
+                      "solved-columns " +
+                      (bins.length > 4 ? "dense-columns" : "")
                     }
                   >
-                    {indices
-                      .map((i) => RESOLVED[i])
-                      .map((value, idx) => {
-                        const i = indices[idx];
-                        return (
-                          <div
-                            className="solved-column"
-                            role="img"
-                            aria-label={
-                              FULL_MONTHS[i] + ": " + value + " solved"
+                    {resolvedCounts.map((value, i) => (
+                      <div className="solved-column" key={i}>
+                        <div className="solved-track">
+                          <ChartMark
+                            className="solved-bar"
+                            label={bins[i].title}
+                            metric="solved"
+                            detail={
+                              value
+                                ? "Avg. resolution · " +
+                                  durationLabel(solvedHours[i] / value)
+                                : undefined
                             }
-                            key={MONTHS[i]}
+                            count={value}
+                            style={{ height: `${(value / solvedMax) * 100}%` }}
                           >
-                            <div className="solved-track">
-                              <div
-                                className="solved-bar overflow-hidden"
-                                style={{
-                                  height: `${(value / maximum) * 100}%`,
-                                }}
-                                title={`${FULL_MONTHS[i]}: ${value} tickets solved`}
-                              >
-                                <i />
-                              </div>
-                            </div>
-                            <span>{MONTHS[i]}</span>
-                          </div>
-                        );
-                      })}
+                            <span aria-hidden="true">{value}</span>
+                            {value > 0 && <i />}
+                          </ChartMark>
+                        </div>
+                        <span>{bins[i].label}</span>
+                      </div>
+                    ))}
                   </div>
                 </>
               )}

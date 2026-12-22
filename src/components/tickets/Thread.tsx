@@ -4,6 +4,7 @@ import type { TicketItem } from "@/lib/ticketsStore";
 import Image from "next/image";
 import { useState, useEffect, useRef } from "react";
 import { useDesk } from "@/lib/deskClient";
+import { errorMessage } from "@/lib/desk";
 import { Paperclip, Send } from "lucide-react";
 import { clearSubmittedDraft, useRecord, actor, stamp } from "@/lib/workspace";
 import type { ThreadMsg } from "@/lib/ticketsStore";
@@ -202,7 +203,7 @@ export function Thread({
                 fail("");
               }
             } catch (e) {
-              fail(String(e));
+              fail(errorMessage(e));
             } finally {
               wait(false);
             }
@@ -286,6 +287,7 @@ export function Thread({
               <button
                 disabled={busy}
                 type="button"
+                className="text-link justify-self-start"
                 onClick={() => attach(undefined)}
               >
                 Remove attachment

@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { promptAction } from "@/components/ui/ConfirmDialog";
 import { AppShell } from "@/components/layout/AppShell";
 import { TopBar } from "@/components/layout/TopBar";
 import { UserChats } from "@/components/tickets/UserChats";
@@ -12,10 +12,23 @@ import { ticketStatus } from "@/lib/desk";
 import { useDesk } from "@/lib/deskClient";
 import { AccountContext } from "@/components/tickets/AccountContext";
 export default function Users() {
-  const [q, set] = useState(""),
-    [role, filter] = useState("All roles"),
-    [state, change] = useState("All accounts");
-  const id = useSearchParams().get("id");
+  const params = useSearchParams();
+  const router = useRouter();
+  const q = params.get("q") || "";
+  const role = params.get("role") || "All roles";
+  const state = params.get("state") || "All accounts";
+  const id = params.get("id");
+  function updateParam(key: string, value: string, fallback = "") {
+    const next = new URLSearchParams(params);
+    if (value && value !== fallback) next.set(key, value);
+    else next.delete(key);
+    router.replace("/investors" + (next.size ? "?" + next : ""), {
+      scroll: false,
+    });
+  }
+  const set = (v: string) => updateParam("q", v);
+  const filter = (v: string) => updateParam("role", v, "All roles");
+  const change = (v: string) => updateParam("state", v, "All accounts");
   const list = accounts.filter(
     (a) =>
       (role === "All roles" || roleName(a.role) === role) &&
@@ -124,10 +137,16 @@ export default function Users() {
                         !referrals[a.id].includes("Acknowledged manually") && (
                           <button
                             className="text-link"
-                            onClick={() => {
-                              const by = prompt(
-                                "Who confirmed receipt outside this dashboard?",
-                              );
+                            onClick={async () => {
+                              const by = await promptAction({
+                                title: "Record external acknowledgement",
+                                message:
+                                  "Who confirmed receipt outside this dashboard?",
+                                inputLabel: "Confirmed by",
+                                inputPlaceholder: "Name or team",
+                                inputRequired: true,
+                                confirmLabel: "Save record",
+                              });
                               if (by?.trim())
                                 save({
                                   ...referrals,
@@ -176,9 +195,12 @@ export default function Users() {
                   <button
                     className="text-link"
                     onClick={() => {
-                      set("");
-                      filter("All roles");
-                      change("All accounts");
+                      const next = new URLSearchParams();
+                      if (id) next.set("id", id);
+                      router.replace(
+                        "/investors" + (next.size ? "?" + next : ""),
+                        { scroll: false },
+                      );
                     }}
                   >
                     Clear filters

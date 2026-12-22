@@ -120,7 +120,11 @@ export function ChatMetrics({ options }: { options?: Options }) {
     );
   else
     metrics.push(
-      ["Awaiting support", pending.length, "/conversations?queue=Needs%20reply"],
+      [
+        "Awaiting support",
+        pending.length,
+        "/conversations?queue=Needs%20reply",
+      ],
       [
         "Longest wait",
         pending.length && d.agent
@@ -138,8 +142,10 @@ export function ChatMetrics({ options }: { options?: Options }) {
         "Customer rating",
         ratings.length
           ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1) +
-            " / 5"
-          : "—",
+            " / 5 · " +
+            ratings.length +
+            (ratings.length === 1 ? " rating" : " ratings")
+          : "No ratings",
         "/conversations?queue=Resolved",
       ],
       [
@@ -197,13 +203,12 @@ export function ChatMetrics({ options }: { options?: Options }) {
   const events = cases.flatMap((t) =>
     (t.commitments || []).map((e) => ({ ...e, t })),
   );
-  const clear =
-    !cases.some(
-      (t) =>
-        !t.sharedAt ||
-        (t.stage !== "closed" && t.correction) ||
-        (t.destination && !t.accepted),
-    );
+  const clear = !cases.some(
+    (t) =>
+      !t.sharedAt ||
+      (t.stage !== "closed" && t.correction) ||
+      (t.destination && !t.accepted),
+  );
   function detail(label: string) {
     if (label === "Customer rating")
       return history
@@ -375,8 +380,8 @@ export function ChatMetrics({ options }: { options?: Options }) {
       </div>
       {d.version === -1 && (
         <small>
-          Read-only preview · Sign in as a support agent to manage
-          conversations.
+          Sample conversations · Replies and tickets stay in this browser. Sign
+          in to contact customers.
         </small>
       )}
       {options && (
@@ -406,6 +411,9 @@ export function ChatMetrics({ options }: { options?: Options }) {
               <summary className="cursor-pointer">
                 {label}
                 <strong className="block">{value}</strong>
+                {(label === "Customer rating" || label === "First response") && (
+                  <small>Last {options.days} days</small>
+                )}
                 {label === "Time to closure" && (
                   <small>
                     {closedCycles.length} latest closed cycles from contact or
@@ -454,7 +462,9 @@ export function ChatMetrics({ options }: { options?: Options }) {
                       ([label, value]) =>
                         (i === 1 || (!!value && value !== "—")) &&
                         Number(
-                          ["Resolved in chat", "Converted"].includes(String(label)),
+                          ["Resolved in chat", "Converted"].includes(
+                            String(label),
+                          ),
                         ) === i,
                     )
                     .map(([label, value, url]) => {

@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useSyncExternalStore } from "react";
+import { showToast } from "@/components/ui/Toast";
 import type { TicketItem } from "./ticketsStore";
 const change = "glc-workspace";
 function subscribe(fn: () => void) {
@@ -19,7 +20,7 @@ export function save(key: string, value: unknown) {
     window.dispatchEvent(new Event(change));
     return true;
   } catch {
-    window.alert(
+    showToast(
       "Storage full or unavailable. Your change was not saved. Free space and retry.",
     );
     return false;

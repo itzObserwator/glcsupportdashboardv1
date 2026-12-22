@@ -2,11 +2,13 @@
 import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { accounts, areas } from "@/lib/accounts";
+import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { act, useDesk } from "@/lib/deskClient";
 import {
   type Chat,
+  errorMessage,
   previewMessage,
   age,
   waiting,
@@ -23,6 +25,7 @@ import { Thread } from "@/components/tickets/Thread";
 import { TopicGuide } from "@/components/tickets/SupportReview";
 import { AccountContext } from "@/components/tickets/AccountContext";
 import { Reopen } from "@/components/tickets/Reopen";
+import { AssignCase, assignmentLabel } from "@/components/admin/AssignCase";
 import { RaiseTicket } from "@/components/tickets/RaiseTicket";
 const name = (c: Chat) => accounts.find((a) => a.id === c.account)!.name;
 export default function Conversations() {
@@ -84,6 +87,7 @@ export default function Conversations() {
             c.owner === (d.agent || previewAgent) &&
             !c.closed) ||
           (filter === "Unassigned" && !c.owner && !c.closed) ||
+          (filter === "Ticket raised" && !c.closed && !!ticket(c)) ||
           filter === stateOf(c, ticket(c))),
     )
     .sort((a, b) =>
@@ -109,7 +113,10 @@ export default function Conversations() {
           </div>
         )}
         <div className="chat-layout">
-          <aside className={"panel stack inbox " + (c ? "max-md:hidden" : "")}>
+          <aside
+            aria-label="Inbox"
+            className={"panel stack inbox " + (c ? "max-md:hidden" : "")}
+          >
             <div className="row between">
               <h2>Inbox · {list.length}</h2>
               <Link
@@ -138,8 +145,13 @@ export default function Conversations() {
               placeholder="Search conversations"
               value={search}
               onChange={(e) => {
-                searchFor(e.target.value);
-                if (id) change("id", "");
+                const value = e.target.value;
+                searchFor(value);
+                const p = new URLSearchParams(params);
+                if (value) p.set("q", value);
+                else p.delete("q");
+                if (id) p.delete("id");
+                router.replace("/conversations?" + p, { scroll: false });
               }}
             />
             <select
@@ -286,6 +298,18 @@ function Conversation({
     "reference-errors",
     {},
   );
+  const assignment = {
+    id: c.id,
+    name: a.name,
+    topic: c.topic,
+    issue: previewMessage(c.messages.at(-1)),
+    owner: c.owner,
+    chat: c,
+    ticket: t,
+  };
+  const [assigning, setAssigning] = useState<typeof assignment>();
+  const admin =
+    process.env.NEXT_PUBLIC_GLC_ADMIN === "1" && (d.lead || d.version === -1);
   const [modal, open] = useState(false),
     [tools, expand] = useState(false),
     [error, fail] = useState(""),
@@ -294,6 +318,41 @@ function Conversation({
     [resolve, show] = useState(""),
     [again, resend] = useState(false),
     [copied, copy] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const toolsPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!tools) return;
+    const trigger = opener.current;
+    const panel = toolsPanel.current!;
+    const desktop = matchMedia("(min-width: 1200px)");
+    const close = () => expand(false);
+    panel.querySelector("button")?.focus();
+    desktop.addEventListener("change", close);
+    function keyboard(e: KeyboardEvent) {
+      if (e.key === "Escape") close();
+      if (e.key !== "Tab") return;
+      const items = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          "a[href],button,input,select,textarea,summary,[tabindex]",
+        ),
+      ).filter(
+        (el) =>
+          el.tabIndex >= 0 &&
+          !el.matches(":disabled") &&
+          el.getClientRects().length,
+      );
+      if (document.activeElement === (e.shiftKey ? items[0] : items.at(-1))) {
+        e.preventDefault();
+        (e.shiftKey ? items.at(-1) : items[0])?.focus();
+      }
+    }
+    panel.addEventListener("keydown", keyboard);
+    return () => {
+      panel.removeEventListener("keydown", keyboard);
+      desktop.removeEventListener("change", close);
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [tools]);
   const agent = c.sample && d.version === -1 ? previewAgent : d.agent;
   async function run(action: string, fields: object = {}) {
     if (busy) return false;
@@ -301,12 +360,14 @@ function Conversation({
       ["resolve", "reply", "share"].includes(action) &&
       c.owner &&
       c.owner !== agent &&
-      !window.confirm(
+      !(await confirmAction(
         c.owner +
           " owns this conversation. Send as " +
           agent +
           " and keep the current assignment?",
-      )
+        "Send on assigned chat",
+        "Send anyway",
+      ))
     )
       return false;
     set(true);
@@ -317,7 +378,7 @@ function Conversation({
       return true;
     } catch (e) {
       if (action === "share" && t) recordFailure({ ...failed, [t.id]: true });
-      fail(String(e));
+      fail(errorMessage(e));
       return false;
     } finally {
       set(false);
@@ -336,13 +397,18 @@ function Conversation({
           <strong>
             {a.name} · {a.id}
           </strong>
-          <small>
+          <small role="status">
             {c.owner
-              ? "Handler · " + c.owner
-              : "First reply assigns this chat to you"}
+              ? (admin ? "Assigned to " : "Handler · ") + c.owner
+              : admin
+                ? "Unassigned"
+                : "First reply assigns this chat to you"}
           </small>
           <button
-            className="text-link xl:hidden"
+            className="text-link case-tools-toggle"
+            ref={opener}
+            aria-expanded={tools}
+            aria-controls="case-tools"
             onClick={() => expand(!tools)}
           >
             {tools ? "Chat" : "Case tools"}
@@ -354,6 +420,15 @@ function Conversation({
             {waiting(c) && " · Needs reply"} · {c.sample ? "Sample · " : ""}
             {c.opened ? age(now - c.opened) : "Preview"}
           </small>
+          {admin && active && (
+            <button
+              className="secondary"
+              disabled={busy || !!d.error}
+              onClick={() => setAssigning(assignment)}
+            >
+              {assignmentLabel(c.owner, true)}
+            </button>
+          )}
           {active && !c.owner && (
             <button
               className="text-link"
@@ -365,8 +440,14 @@ function Conversation({
           {active && c.owner && c.owner !== agent && (
             <button
               className="text-link"
-              onClick={() => {
-                if (window.confirm("Take over from " + c.owner + "?"))
+              onClick={async () => {
+                if (
+                  await confirmAction(
+                    "Take over this conversation from " + c.owner + "?",
+                    "Take over chat",
+                    "Take over",
+                  )
+                )
                   void run("assign", { owner: agent });
               }}
             >
@@ -450,6 +531,7 @@ function Conversation({
                 {t.id} ↗
               </Link>
               <button
+                className="text-link"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(t.id);
@@ -532,7 +614,7 @@ function Conversation({
             Reply first. If the issue needs more time, raise a ticket.
           </small>
         )}
-        <div className={tools ? "hidden xl:contents" : "contents"}>
+        <div className={"thread-desktop-only" + (tools ? " is-hidden" : "")}>
           <Thread
             chatId={c.id}
             topic={c.topic}
@@ -553,10 +635,20 @@ function Conversation({
           />
         </div>
       </section>
-      <aside className={"panel stack case-tools " + (tools ? "expanded" : "")}>
+      <aside
+        id="case-tools"
+        aria-label="Case tools"
+        ref={toolsPanel}
+        role={tools ? "dialog" : undefined}
+        aria-modal={tools || undefined}
+        className={"panel stack case-tools " + (tools ? "expanded" : "")}
+      >
         <div className="row between">
           <h2>Case tools</h2>
-          <button className="text-link xl:hidden" onClick={() => expand(false)}>
+          <button
+            className="text-link case-tools-toggle"
+            onClick={() => expand(false)}
+          >
             Back to chat
           </button>
         </div>
@@ -576,32 +668,56 @@ function Conversation({
             ))}
           </select>
         </label>
-        <label>
-          Assigned to
-          <select
-            className="control"
-            disabled={!active}
-            value={c.owner}
-            onChange={(e) => {
-              if (
-                !c.owner ||
-                window.confirm(
-                  "Transfer from " +
-                    c.owner +
-                    " to " +
-                    (e.target.value || "Unassigned") +
-                    "?",
+        {admin ? (
+          <div className="stack gap-1.5">
+            <span className="text-[13px] font-medium">Assigned to</span>
+            <div className="row between">
+              <span className="text-sm text-[#455f76]">
+                {c.owner || "Unassigned"}
+              </span>
+              {active && (
+                <button
+                  type="button"
+                  className="secondary !py-1.5 !px-3"
+                  disabled={busy || !!d.error}
+                  onClick={() => setAssigning(assignment)}
+                >
+                  {assignmentLabel(c.owner, true)}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <label>
+            Assigned to
+            <select
+              className="control"
+              disabled={!active}
+              value={c.owner}
+              onChange={async (e) => {
+                const nextOwner = e.target.value;
+                if (
+                  !c.owner ||
+                  (await confirmAction(
+                    "Transfer from " +
+                      c.owner +
+                      " to " +
+                      (nextOwner || "Unassigned") +
+                      "?",
+                    "Transfer chat",
+                    "Transfer",
+                  ))
                 )
-              )
-                void run("assign", { owner: e.target.value });
-            }}
-          >
-            <option value="">Unassigned</option>
-            {[...d.agents, ...teams].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
+                  void run("assign", { owner: nextOwner });
+              }}
+            >
+              <option value="">Unassigned</option>
+              {[...d.agents, ...teams].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {active && !t && (
           <form
             className="stack"
@@ -679,6 +795,13 @@ function Conversation({
         <AccountContext id={c.account} topic={c.topic} />
         <TopicGuide topic={c.topic} />
       </aside>
+      {assigning && (
+        <AssignCase
+          item={assigning}
+          current={assignment}
+          close={() => setAssigning(undefined)}
+        />
+      )}
       {modal && (
         <RaiseTicket key={c.topic} chat={c} close={() => open(false)} />
       )}

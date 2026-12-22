@@ -4,6 +4,8 @@ import React, { useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { useScheduledReport } from "@/lib/reports";
 import { Menu } from "lucide-react";
+import { ConfirmHost } from "@/components/ui/ConfirmDialog";
+import { ToastHost } from "@/components/ui/Toast";
 import { Sidebar } from "./Sidebar";
 
 const STORAGE_KEY = "glc-sidebar-collapsed";
@@ -123,7 +125,15 @@ export function AppShell({
         <main key={pathname} className="page-enter-cards w-full flex-1 min-w-0">
           {children}
         </main>
+        <footer className="border-t border-[#EAEEF3] px-8 py-4 text-[11px] text-[#5c7488]">
+          © 2026 Green Land Capital ·{" "}
+          {process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
+            ? "Support Admin"
+            : "Support Console v3.4"}
+        </footer>
       </div>
+      <ConfirmHost />
+      <ToastHost />
     </div>
   );
 }

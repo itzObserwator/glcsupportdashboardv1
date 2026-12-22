@@ -1,7 +1,8 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { due, stamp } from "./workspace";
-import { previewAction, restorePreview, previewAgent } from "./previewChat";
+import { previewAction, restorePreview, previewAgents } from "./previewChat";
 import { blank, type Desk } from "./desk";
 let data: Desk & { error?: string } = blank,
   timer: ReturnType<typeof setInterval> | undefined,
@@ -25,11 +26,14 @@ async function request(body?: object) {
       result.version !== data.version ||
       result.agent !== data.agent ||
       result.error !== data.error ||
-      (result.version !== -1 && result.agents.length !== data.agents.length)
+      (result.version !== -1 &&
+        (JSON.stringify(result.agents) !== JSON.stringify(data.agents) ||
+          JSON.stringify(result.receivingTeams) !==
+            JSON.stringify(data.receivingTeams)))
     ) {
       data =
         result.version === -1
-          ? restorePreview({ ...result, agents: [previewAgent] })
+          ? restorePreview({ ...result, agents: previewAgents })
           : result;
       listeners.forEach((f) => f());
     }
@@ -88,13 +92,15 @@ export async function act(action: string, id: string, fields: object = {}) {
     promise > target;
   if (
     late &&
-    !confirm(
+    !(await confirmAction(
       "Customer update " +
         stamp(promise!) +
         " is after the SLA target " +
         stamp(target) +
         ". Confirm this exception?",
-    )
+      "Confirm SLA exception",
+      "Confirm exception",
+    ))
   )
     throw Error("Update cancelled.");
   const end =
@@ -106,7 +112,7 @@ export async function act(action: string, id: string, fields: object = {}) {
         )));
   if (
     end &&
-    !confirm(
+    !(await confirmAction(
       "End " +
         (t.accepted ? "accepted" : "pending") +
         " handoff to " +
@@ -119,7 +125,9 @@ export async function act(action: string, id: string, fields: object = {}) {
             : t.accepted
               ? t.owner
               : data.agent),
-    )
+      "End handoff",
+      "Continue",
+    ))
   )
     throw Error("Handoff unchanged.");
   if (data.version === -1) {

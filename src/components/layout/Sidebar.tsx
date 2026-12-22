@@ -1,6 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 import { signOut } from "./Session";
 import { useDesk } from "@/lib/deskClient";
 import { waiting } from "@/lib/desk";
@@ -10,6 +12,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   LayoutGrid,
+  Settings,
   Ticket,
   MessageSquare,
   Users,
@@ -21,8 +24,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 
+const adminHost = process.env.NEXT_PUBLIC_GLC_ADMIN === "1";
 const NAV_ITEMS = [
-  { label: "Dashboard", href: "/", icon: LayoutGrid },
+  { label: adminHost ? "Overview" : "Dashboard", href: "/", icon: LayoutGrid },
   {
     label: "Conversations",
     href: "/conversations",
@@ -33,6 +37,12 @@ const NAV_ITEMS = [
   { label: "Users", href: "/investors", icon: Users },
   { label: "Transactions", href: "/transactions", icon: ReceiptText },
   { label: "Reports", href: "/reports", icon: BarChart2 },
+  {
+    label: adminHost ? "Team & access" : "Account",
+    href: "/admin",
+    icon: Settings,
+    badge: false,
+  },
 ];
 
 interface SidebarProps {
@@ -54,6 +64,28 @@ export function Sidebar({
     (t) => desk.agent && t.stage !== "closed",
   ).length;
   const pathname = usePathname();
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || prefersReducedMotion()) return;
+    const activeIcon = nav.querySelector<SVGElement>(
+      'a[aria-current="page"] svg',
+    );
+    if (!activeIcon) return;
+    const tween = gsap.fromTo(
+      activeIcon,
+      { scale: 0.82 },
+      {
+        scale: 1,
+        duration: 0.24,
+        ease: EASE_OUT,
+        clearProps: "transform",
+      },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [pathname]);
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -71,6 +103,7 @@ export function Sidebar({
       )}
 
       <aside
+        data-collapsed={collapsed ? "true" : "false"}
         className={`group/sidebar fixed inset-y-0 left-0 z-50 flex shrink-0 flex-col justify-between border-r border-[#EAEEF3] bg-white py-6 transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
           open ? "translate-x-0" : "invisible -translate-x-full lg:visible"
         } ${collapsed ? "w-[240px] px-4 lg:w-[76px] lg:px-3" : "w-[240px] px-4"}`}
@@ -160,8 +193,10 @@ export function Sidebar({
                 onClick={onToggleCollapse}
                 aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                 aria-expanded={!collapsed}
-                className={`hidden h-8 w-8 items-center justify-center rounded-full border border-[#EAEEF3] bg-white/95 text-[#5C7488] shadow-[0_2px_8px_rgba(0,0,0,0.08)] backdrop-blur-xs transition-all duration-150 hover:bg-[#EAF3FB] hover:text-[#2780C4] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] lg:flex cursor-pointer opacity-0 group-hover/sidebar:opacity-100 ${
-                  collapsed ? "absolute inset-0 m-auto" : ""
+                className={`hidden h-8 w-8 items-center justify-center rounded-full border border-[#EAEEF3] bg-white/95 text-[#5C7488] shadow-[0_2px_8px_rgba(0,0,0,0.08)] backdrop-blur-xs transition-all duration-150 hover:bg-[#EAF3FB] hover:text-[#1165a7] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] lg:flex cursor-pointer group-hover/sidebar:opacity-100 ${
+                  collapsed
+                    ? "absolute inset-0 m-auto opacity-0"
+                    : "opacity-50 hover:opacity-100"
                 }`}
               >
                 {collapsed ? (
@@ -190,13 +225,13 @@ export function Sidebar({
               collapsed ? "lg:hidden" : ""
             }`}
           >
-            <span className="font-[family-name:var(--font-inter)] text-[10px] font-normal uppercase tracking-[0.23em] text-[#8A9AAB]">
-              Workspace
+            <span className="font-[family-name:var(--font-inter)] text-[10px] font-normal uppercase tracking-[0.23em] text-[#526b81]">
+              {adminHost ? "Support admin" : "Workspace"}
             </span>
           </div>
 
           {/* Nav Links */}
-          <nav className="flex flex-col gap-1">
+          <nav ref={navRef} className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.href);
               const Icon = item.icon;
@@ -213,7 +248,7 @@ export function Sidebar({
                       : "justify-between px-3"
                   } ${
                     active
-                      ? "bg-[#EAF3FB] text-[#2780C4]"
+                      ? "bg-[#EAF3FB] text-[#1165a7]"
                       : "text-[#5C7488] hover:bg-[#F6F9FC] hover:text-[#0F2A3F]"
                   }`}
                 >
@@ -221,7 +256,7 @@ export function Sidebar({
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
                         active
-                          ? "text-[#2780C4]"
+                          ? "text-[#1165a7]"
                           : "text-[#5C7488] group-hover:text-[#0F2A3F]"
                       }`}
                       strokeWidth={1.5}
@@ -234,18 +269,19 @@ export function Sidebar({
                   {item.badge && !!desk.agent && (
                     <>
                       <span
-                        className={`rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#2780C4] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
+                        className={`nav-count rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#1165a7] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
                           collapsed ? "lg:hidden" : ""
                         }`}
                       >
                         {item.href === "/tickets" ? count : queue}
                       </span>
-                      {collapsed && (
-                        <span
-                          className="absolute right-2.5 top-2 hidden h-1.5 w-1.5 rounded-full bg-[#2780C4] lg:block"
-                          aria-hidden="true"
-                        />
-                      )}
+                      {collapsed &&
+                        (item.href === "/tickets" ? count : queue) > 0 && (
+                          <span
+                            className="nav-dot absolute right-2.5 top-2 hidden h-1.5 w-1.5 rounded-full bg-[#2780C4] lg:block"
+                            aria-hidden="true"
+                          />
+                        )}
                     </>
                   )}
                 </Link>
@@ -260,7 +296,7 @@ export function Sidebar({
             type="button"
             onClick={signOut}
             title={collapsed ? "Sign out" : undefined}
-            className={`flex h-[39.5px] items-center gap-3 rounded-[10px] font-[family-name:var(--font-inter)] text-[13px] font-medium text-[#5C7488] transition-colors duration-150 hover:bg-[#FCEDED] hover:text-[#D14B4B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
+            className={`flex h-[39.5px] w-full items-center gap-3 rounded-[10px] font-[family-name:var(--font-inter)] text-[13px] font-medium text-[#5C7488] transition-colors duration-150 hover:bg-[#FCEDED] hover:text-[#D14B4B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
               collapsed ? "px-3 lg:justify-center lg:px-0" : "px-3"
             }`}
           >

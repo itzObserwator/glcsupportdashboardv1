@@ -2,6 +2,8 @@
 import Link from "next/link";
 
 import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 import { Bell, Search } from "lucide-react";
 import { useDesk } from "@/lib/deskClient";
 import {
@@ -27,11 +29,32 @@ export function TopBar({
     txns = useTransactions(),
     now = useClock();
   const [user] = useRecord("profile", profile);
+  const identity = desk.agent || (desk.version === -1 ? user.name : "Account");
   const [read, mark] = useRecord<string[]>("read:" + desk.agent, []);
   const [q, set] = useState(""),
     [open, show] = useState("");
   const input = useRef<HTMLInputElement>(null),
     bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !bar.current || prefersReducedMotion()) return;
+    const pop = bar.current.querySelector<HTMLElement>(".pop");
+    if (!pop) return;
+    const tween = gsap.fromTo(
+      pop,
+      { autoAlpha: 0, y: -6, scale: 0.98 },
+      {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.18,
+        ease: EASE_OUT,
+        clearProps: "transform,opacity,visibility",
+      },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [open]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (document.querySelector("dialog[open]")) return;
@@ -58,23 +81,36 @@ export function TopBar({
     };
   }, []);
   const query = q.trim().toLowerCase();
-  const results = query
+  const isAdmin = process.env.NEXT_PUBLIC_GLC_ADMIN === "1";
+  const pages = [
+    ["/", isAdmin ? "Page · Overview" : "Page · Dashboard"],
+    ["/conversations", "Page · Conversations"],
+    ["/tickets", "Page · Tickets"],
+    ["/investors", "Page · Users"],
+    ["/transactions", "Page · Transactions"],
+    ["/reports", "Page · Reports"],
+    ["/admin", isAdmin ? "Page · Team & access" : "Page · Account"],
+  ];
+  const allResults = query
     ? [
+        ...pages,
         ...tickets.map((t) => [
           "/tickets/" + t.id,
-          [t.id, t.submitter, t.issue, t.reference].join(" · "),
+          ["Ticket", t.id, t.submitter, t.issue, t.reference]
+            .filter(Boolean)
+            .join(" · "),
         ]),
         ...accounts.map((a) => [
           "/investors?id=" + a.id,
-          a.name + " · " + a.id + " · " + a.role,
+          ["User", a.name, a.id, a.role].join(" · "),
         ]),
         ...txns.map((t) => [
           "/transactions/" + t.txnId,
-          t.txnId + " · " + t.utr + " · " + t.userName,
+          ["Payment", t.txnId, t.utr, t.userName].join(" · "),
         ]),
         ...evidence.map((r) => [
           "/investors?id=" + r.account,
-          [r.id, r.title, ...(r.refs || [])].join(" · "),
+          ["Evidence", r.id, r.title, ...(r.refs || [])].join(" · "),
         ]),
         ...desk.chats.flatMap((c) => {
           const url = "/conversations?id=" + c.id;
@@ -107,6 +143,7 @@ export function TopBar({
         }),
       ].filter(([, s]) => s.toLowerCase().includes(query))
     : [];
+  const results = allResults.slice(0, 25);
   const [failed] = useRecord<Record<string, boolean>>("reference-errors", {});
   const cases = tickets
     .filter(
@@ -178,174 +215,221 @@ export function TopBar({
   ];
   const unread = alerts.filter((t) => !read.includes(t.key));
   return (
-    <header className="dashboard-topbar">
-      {desk.error && <small role="alert">{desk.error}</small>}
-      <h1 className={title === "Dashboard" ? "sr-only" : ""}>
-        {compactTitle ? (
-          <>
-            <span className="hidden md:inline">{title}</span>
-            <span className="md:hidden">{compactTitle}</span>
-          </>
-        ) : (
-          title
-        )}
-      </h1>
-      <div className="toolbar" ref={bar}>
-        <div
-          className="topbar-search relative min-w-0 flex-1"
-          onKeyDown={(e) => {
-            if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
-            const links = Array.from(
-              e.currentTarget.querySelectorAll<HTMLAnchorElement>(
-                "#workspace-results a",
-              ),
-            );
-            if (!links.length) return;
-            e.preventDefault();
-            const i = links.indexOf(
-              document.activeElement as HTMLAnchorElement,
-            );
-            if (i === 0 && e.key === "ArrowUp") input.current?.focus();
-            else
-              links[
-                e.key === "ArrowDown"
-                  ? (i + 1) % links.length
-                  : i < 0
-                    ? links.length - 1
-                    : i - 1
-              ].focus();
-          }}
-        >
-          <Search size={15} className="absolute left-3 top-3 text-slate-500" />
-          <input
-            ref={input}
-            aria-label="Search workspace"
-            type="search"
-            aria-controls={
-              open === "search" && query ? "workspace-results" : undefined
-            }
-            value={q}
-            onFocus={() => show("search")}
-            onChange={(e) => {
-              set(e.target.value);
-              show("search");
-            }}
-            className="control !rounded-full !pl-9 !pr-10"
-            placeholder="Search…"
-            title="Search tickets, users and payments"
-          />
-          <kbd className="absolute right-3 top-2 rounded p-1 text-xs text-slate-600">
-            ⌘K
-          </kbd>
-          <span className="sr-only" role="status">
-            {open === "search" && query
-              ? results.length + " results. Use arrow keys to navigate."
-              : ""}
-          </span>
-          {open === "search" && query && (
-            <div className="pop" id="workspace-results">
-              {results.length
-                ? results.map(([url, label]) => (
-                    <Link
-                      key={url + label}
-                      href={url}
-                      onClick={() => {
-                        set("");
-                        show("");
-                      }}
-                    >
-                      {label}
-                    </Link>
-                  ))
-                : "No matching records"}
-            </div>
+    <>
+      <header className="dashboard-topbar">
+        <h1 className={title === "Dashboard" ? "sr-only" : ""}>
+          {compactTitle ? (
+            <>
+              <span className="hidden md:inline">{title}</span>
+              <span className="md:hidden">{compactTitle}</span>
+            </>
+          ) : (
+            title
           )}
-        </div>
-        {user.alerts && (
-          <div className="relative">
-            <button
-              aria-label="Notifications"
-              className="grid size-9 place-items-center rounded-full border border-slate-200"
-              aria-expanded={open === "bell"}
-              onClick={() => show(open === "bell" ? "" : "bell")}
-            >
-              <Bell size={16} />
-              {!!unread.length && (
-                <span className="absolute right-2 top-2 size-2 rounded-full bg-blue-500" />
-              )}
-            </button>
-            {open === "bell" && (
-              <div className="pop" role="region" aria-label="Notifications">
-                <div className="row between">
-                  <b>{unread.length} unread</b>
-                  <button
-                    className="text-link"
-                    onClick={() => mark(alerts.map((a) => a.key))}
-                  >
-                    Mark all read
-                  </button>
-                </div>
-                {Array.from(
-                  new Set(
-                    alerts.map((a) =>
-                      a.id === "Chat"
-                        ? "Reply"
-                        : a.id === "Transfer"
-                          ? "Transfers"
-                          : a.status,
-                    ),
-                  ),
-                ).map((group) => (
-                  <div key={group}>
-                    <strong>{group}</strong>
-                    {alerts
-                      .filter(
-                        (a) =>
-                          (a.id === "Chat"
-                            ? "Reply"
-                            : a.id === "Transfer"
-                              ? "Transfers"
-                              : a.status) === group,
-                      )
-                      .map((a) => (
-                        <Link
-                          key={a.key}
-                          href={a.url}
-                          onClick={() => {
-                            mark([...read, a.key]);
-                            show("");
-                          }}
-                        >
-                          {!read.includes(a.key) && "● "}
-                          {a.id} · {a.submitter} · {a.status}
-                          <br />
-                          {a.issue}
-                        </Link>
-                      ))}
-                  </div>
-                ))}
+        </h1>
+        <div className="toolbar" ref={bar}>
+          <div
+            className="topbar-search relative min-w-0 flex-1"
+            onKeyDown={(e) => {
+              if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+              const links = Array.from(
+                e.currentTarget.querySelectorAll<HTMLAnchorElement>(
+                  "#workspace-results a",
+                ),
+              );
+              if (!links.length) return;
+              e.preventDefault();
+              const i = links.indexOf(
+                document.activeElement as HTMLAnchorElement,
+              );
+              if (i === 0 && e.key === "ArrowUp") input.current?.focus();
+              else
+                links[
+                  e.key === "ArrowDown"
+                    ? (i + 1) % links.length
+                    : i < 0
+                      ? links.length - 1
+                      : i - 1
+                ].focus();
+            }}
+          >
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+            <input
+              ref={input}
+              aria-label="Search workspace"
+              type="search"
+              aria-controls={
+                open === "search" && query ? "workspace-results" : undefined
+              }
+              value={q}
+              onFocus={() => show("search")}
+              onChange={(e) => {
+                set(e.target.value);
+                show("search");
+              }}
+              className="control !rounded-full !pl-9 !pr-10"
+              placeholder="Search…"
+              title="Search tickets, users, payments and pages"
+            />
+            <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-[11px] text-slate-600">
+              ⌘K
+            </kbd>
+            <span className="sr-only" role="status">
+              {open === "search" && query
+                ? allResults.length + " results. Use arrow keys to navigate."
+                : ""}
+            </span>
+            {open === "search" && query && (
+              <div className="pop" id="workspace-results">
+                {results.length ? (
+                  <>
+                    {results.map(([url, label]) => (
+                      <Link
+                        key={url + label}
+                        href={url}
+                        onClick={() => {
+                          set("");
+                          show("");
+                        }}
+                      >
+                        {label}
+                      </Link>
+                    ))}
+                    {allResults.length > results.length && (
+                      <p className="px-3 pt-2 text-[11px] text-[#5c7488]">
+                        Showing {results.length} of {allResults.length} matches.
+                        Refine your search.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="px-3 py-2 text-xs text-[#5c7488]">
+                    No matching records
+                  </p>
+                )}
               </div>
             )}
           </div>
-        )}
-        <Link
-          href="/admin"
-          aria-label="Account settings"
-          className="topbar-profile row !flex-nowrap rounded-full border border-slate-200 px-2"
+          {user.alerts && (
+            <div className="relative">
+              <button
+                aria-label={
+                  unread.length
+                    ? `Notifications (${unread.length} unread)`
+                    : "Notifications"
+                }
+                className="relative grid size-9 place-items-center rounded-full border border-slate-200 hover:bg-[#F6F9FC]"
+                aria-expanded={open === "bell"}
+                onClick={() => show(open === "bell" ? "" : "bell")}
+              >
+                <Bell size={16} />
+                {!!unread.length && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2 top-2 size-2 rounded-full bg-blue-500"
+                  />
+                )}
+              </button>
+              {open === "bell" && (
+                <div className="pop" role="region" aria-label="Notifications">
+                  <div className="row between pb-2">
+                    <b>{unread.length} unread</b>
+                    <button
+                      className="text-link disabled:opacity-40"
+                      disabled={!unread.length}
+                      onClick={() => mark(alerts.map((a) => a.key))}
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+                  {alerts.length === 0 ? (
+                    <p className="border-t border-[#EAEEF3] py-4 text-center text-xs text-[#5c7488]">
+                      No notifications — you&apos;re all caught up.
+                    </p>
+                  ) : (
+                    Array.from(
+                      new Set(
+                        alerts.map((a) =>
+                          a.id === "Chat"
+                            ? "Reply"
+                            : a.id === "Transfer"
+                              ? "Transfers"
+                              : a.status,
+                        ),
+                      ),
+                    ).map((group) => (
+                      <div
+                        key={group}
+                        className="border-t border-[#EAEEF3] pt-2"
+                      >
+                        <strong className="px-2 text-[11px] uppercase tracking-wider text-[#5c7488]">
+                          {group}
+                        </strong>
+                        {alerts
+                          .filter(
+                            (a) =>
+                              (a.id === "Chat"
+                                ? "Reply"
+                                : a.id === "Transfer"
+                                  ? "Transfers"
+                                  : a.status) === group,
+                          )
+                          .map((a) => (
+                            <Link
+                              key={a.key}
+                              href={a.url}
+                              onClick={() => {
+                                mark([...read, a.key]);
+                                show("");
+                              }}
+                            >
+                              {!read.includes(a.key) && "● "}
+                              {a.id} · {a.submitter} · {a.status}
+                              <br />
+                              {a.issue}
+                            </Link>
+                          ))}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          <Link
+            href="/admin"
+            title="Account settings"
+            className="topbar-profile row !flex-nowrap rounded-full border border-slate-200 px-2 hover:bg-[#F6F9FC]"
+          >
+            <b
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-700 text-xs text-white"
+            >
+              {identity
+                .split(" ")
+                .map((w) => w[0])
+                .join("")
+                .slice(0, 2)}
+            </b>
+            <span className="truncate max-md:sr-only">
+              {identity}
+              {desk.team && " · " + desk.team}
+              <span className="sr-only"> · Account settings</span>
+            </span>
+          </Link>
+        </div>
+      </header>
+      {desk.error && (
+        <div
+          role="alert"
+          className="border-b border-[#f3c6c6] bg-[#fef2f2] px-6 py-2 text-xs font-medium text-[#9b2c2c]"
         >
-          <b className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-700 text-xs text-white">
-            {(desk.agent || user.name)
-              .split(" ")
-              .map((w) => w[0])
-              .join("")
-              .slice(0, 2)}
-          </b>
-          <span className="truncate">
-            {desk.agent || user.name}
-            {desk.team && " · " + desk.team}
-          </span>
-        </Link>
-      </div>
-    </header>
+          {desk.error}
+        </div>
+      )}
+    </>
   );
 }

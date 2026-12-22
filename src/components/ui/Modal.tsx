@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect } from "react";
+import gsap from "gsap";
+import { EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 
 interface ModalProps {
   open: boolean;
@@ -22,7 +24,24 @@ export function Modal({
     const dialog = ref.current;
     if (!open || !dialog) return;
     dialog.showModal();
-    return () => dialog.close();
+    if (!prefersReducedMotion()) {
+      gsap.fromTo(
+        dialog,
+        { autoAlpha: 0, y: 12, scale: 0.97 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.24,
+          ease: EASE_OUT,
+          clearProps: "transform,opacity,visibility",
+        },
+      );
+    }
+    return () => {
+      gsap.killTweensOf(dialog);
+      dialog.close();
+    };
   }, [open]);
   return open ? (
     <dialog
