@@ -20,6 +20,9 @@ export default function Transactions() {
     [id, lookup] = useState(""),
     [filter, choose] = useState("All"),
     [error, fail] = useState("");
+  const filterKey = filter + "|" + q;
+  const [limitState, setLimitState] = useState({ key: filterKey, count: 25 });
+  const limit = limitState.key === filterKey ? limitState.count : 25;
   const matches = all.filter(
     (t) =>
       id.trim() &&
@@ -147,7 +150,7 @@ export default function Transactions() {
               <span>Fulfillment</span>
             </div>
           )}
-          {rows(filter).map((t) => (
+          {rows(filter).slice(0, limit).map((t) => (
             <div key={t.txnId} className="record">
               <strong>
                 <Link className="text-link" href={"/transactions/" + t.txnId}>
@@ -202,6 +205,16 @@ export default function Transactions() {
               </div>
             </div>
           ))}
+          {rows(filter).length > limit && (
+            <button
+              className="secondary self-start"
+              onClick={() =>
+                setLimitState({ key: filterKey, count: limit + 25 })
+              }
+            >
+              Show more transactions ({rows(filter).length - limit} remaining)
+            </button>
+          )}
         </section>
       </div>
     </AppShell>

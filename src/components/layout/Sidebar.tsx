@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import gsap from "gsap";
 import { EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 import { signOut } from "./Session";
@@ -65,6 +66,20 @@ export function Sidebar({
   ).length;
   const pathname = usePathname();
   const navRef = useRef<HTMLElement>(null);
+  const [tip, setTip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  function showTip(el: HTMLElement, label: string) {
+    if (!collapsed || typeof window === "undefined" || window.innerWidth < 1024)
+      return;
+    const rect = el.getBoundingClientRect();
+    setTip({ label, top: rect.top + rect.height / 2, left: rect.right + 10 });
+  }
+  function hideTip() {
+    setTip(null);
+  }
   useEffect(() => {
     const nav = navRef.current;
     if (!nav || prefersReducedMotion()) return;
@@ -225,7 +240,7 @@ export function Sidebar({
               collapsed ? "lg:hidden" : ""
             }`}
           >
-            <span className="font-[family-name:var(--font-inter)] text-[10px] font-normal uppercase tracking-[0.23em] text-[#526b81]">
+            <span className="font-[family-name:var(--font-inter)] text-[11px] font-normal uppercase tracking-[0.23em] text-[#526b81]">
               {adminHost ? "Support admin" : "Workspace"}
             </span>
           </div>
@@ -241,7 +256,11 @@ export function Sidebar({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   onClick={onClose}
-                  title={collapsed ? item.label : undefined}
+                  onMouseEnter={(e) => showTip(e.currentTarget, item.label)}
+                  onMouseLeave={hideTip}
+                  onFocus={(e) => showTip(e.currentTarget, item.label)}
+                  onBlur={hideTip}
+                  aria-label={collapsed ? item.label : undefined}
                   className={`group relative flex h-[39.5px] items-center rounded-[10px] font-[family-name:var(--font-inter)] text-[13px] font-medium tracking-[-0.006em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
                     collapsed
                       ? "justify-between px-3 lg:justify-center lg:px-0"
@@ -269,7 +288,7 @@ export function Sidebar({
                   {item.badge && !!desk.agent && (
                     <>
                       <span
-                        className={`nav-count rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#1165a7] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
+                        className={`nav-count rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#1165a7] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
                           collapsed ? "lg:hidden" : ""
                         }`}
                       >
@@ -295,7 +314,11 @@ export function Sidebar({
           <button
             type="button"
             onClick={signOut}
-            title={collapsed ? "Sign out" : undefined}
+            onMouseEnter={(e) => showTip(e.currentTarget, "Sign out")}
+            onMouseLeave={hideTip}
+            onFocus={(e) => showTip(e.currentTarget, "Sign out")}
+            onBlur={hideTip}
+            aria-label={collapsed ? "Sign out" : undefined}
             className={`flex h-[39.5px] w-full items-center gap-3 rounded-[10px] font-[family-name:var(--font-inter)] text-[13px] font-medium text-[#5C7488] transition-colors duration-150 hover:bg-[#FCEDED] hover:text-[#D14B4B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
               collapsed ? "px-3 lg:justify-center lg:px-0" : "px-3"
             }`}
@@ -305,6 +328,18 @@ export function Sidebar({
           </button>
         </div>
       </aside>
+      {collapsed &&
+        tip &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ top: tip.top, left: tip.left }}
+            className="pointer-events-none fixed z-[80] hidden -translate-y-1/2 rounded-lg bg-[#112e43] px-2.5 py-1.5 text-[11px] font-medium text-white shadow-[0_4px_12px_rgba(15,42,63,0.2)] lg:block"
+          >
+            {tip.label}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

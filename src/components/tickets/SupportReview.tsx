@@ -475,6 +475,7 @@ export function SupportReview({
               });
               if (reasonNote?.trim())
                 void remote("topic", { topic: nextTopic, note: reasonNote });
+              else notify("Reclassification cancelled.");
             }}
           >
             {areas(person.role).map((k) => (

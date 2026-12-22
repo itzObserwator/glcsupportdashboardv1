@@ -58,7 +58,11 @@ export default function Tickets() {
   const now = useClock();
   const tickets = useTickets();
   const [more, toggle] = useState(false);
-  const [limit, setLimit] = useState(25);
+  const filterKey = [tab, focus, search, area, owner, level, order].join("|");
+  const [limitState, setLimitState] = useState({ key: filterKey, count: 25 });
+  const limit = limitState.key === filterKey ? limitState.count : 25;
+  const showMore = () =>
+    setLimitState({ key: filterKey, count: limit + 25 });
   function clearExtra(key: string) {
     const params = new URLSearchParams(queue(tab).split("?")[1]);
     params.delete(key);
@@ -557,7 +561,7 @@ export default function Tickets() {
           {list.length > limit && (
             <button
               className="secondary self-start"
-              onClick={() => setLimit(limit + 25)}
+              onClick={showMore}
             >
               Show more tickets ({list.length - limit} remaining)
             </button>

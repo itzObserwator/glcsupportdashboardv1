@@ -764,6 +764,7 @@ function Conversation({
                   Resolution for customer
                   <textarea
                     className="control"
+                    maxLength={4000}
                     value={outcome}
                     onChange={(e) => edit(e.target.value)}
                   />

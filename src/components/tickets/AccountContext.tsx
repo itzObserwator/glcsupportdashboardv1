@@ -115,6 +115,7 @@ export function AccountContext({
                   Documented exception for a mismatch
                   <textarea
                     className="control"
+                    maxLength={2000}
                     value={values.exception}
                     onChange={(e) =>
                       write({ ...values, exception: e.target.value })

@@ -208,6 +208,7 @@ export function RaiseTicket({
             Issue summary
             <textarea
               name="issue"
+              maxLength={2000}
               placeholder={
                 evidence
                   ? "Explain the issue with " + evidence
@@ -223,6 +224,7 @@ export function RaiseTicket({
             <textarea
               className="control"
               name="investigation"
+              maxLength={4000}
               required
               defaultValue={draft.investigation}
             />

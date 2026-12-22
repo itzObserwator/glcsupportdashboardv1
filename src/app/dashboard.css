@@ -75,7 +75,7 @@
   align-items: center;
   justify-content: space-between;
   color: #8b9eb6;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 3px;
 }
 .kpi-icon {
@@ -143,8 +143,9 @@
 .kpi-caption {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   color: #556f85;
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 24px;
 }
 .dashboard-analytics,
@@ -182,14 +183,6 @@
 .channel-panel .panel-heading h2 {
   color: #58758e;
   font-weight: 500;
-}
-.dashboard-period {
-  height: 33px;
-  color: #777;
-  padding: 0 12px;
-  font-size: 11px;
-  border: 1.5px solid #8dc2f3;
-  box-shadow: none;
 }
 .activity-panel .panel-heading {
   padding-right: 39px;
@@ -320,8 +313,8 @@
   line-height: 12px;
 }
 .channel-comparison p {
-  font-size: 10px;
-  line-height: 14px;
+  font-size: 11px;
+  line-height: 15px;
   color: #999;
   margin-top: 10px;
 }
@@ -549,8 +542,8 @@
 .solved-column > span {
   white-space: nowrap;
   line-height: 15px;
-  font-size: 10px;
-  letter-spacing: 0.8px;
+  font-size: 11px;
+  letter-spacing: 0.4px;
   color: #527497;
   text-align: center;
 }
@@ -584,7 +577,7 @@
     right: -15px;
   }
   .channel-legend {
-    font-size: 10px;
+    font-size: 11px;
     top: 50px;
   }
   .channel-legend i {
@@ -696,7 +689,7 @@
     padding: 0;
   }
   .activity-legend {
-    font-size: 10px;
+    font-size: 11px;
     gap: 14px;
   }
   .activity-chart {
@@ -757,7 +750,7 @@
   }
   .heatmap-legend {
     top: 63px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .heatmap-legend i {
     width: 10px;
@@ -780,7 +773,7 @@
   }
   .heatmap-hours,
   .heatmap-day {
-    font-size: 10px;
+    font-size: 11px;
   }
   .heatmap-note {
     margin-left: 26px;
@@ -797,7 +790,7 @@
     gap: 8px;
   }
   .solved-column > span {
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0;
   }
   .solved-axis {
@@ -872,7 +865,7 @@
     gap: 2px;
   }
   .solved-bar > span {
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 @container (max-width: 330px) {

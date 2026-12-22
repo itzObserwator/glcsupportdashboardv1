@@ -270,7 +270,7 @@ export function TopBar({
                 set(e.target.value);
                 show("search");
               }}
-              className="control !rounded-full !pl-9 !pr-10"
+              className="control !rounded-full !pl-9 md:!pr-10"
               placeholder="Search…"
               title="Search tickets, users, payments and pages"
             />

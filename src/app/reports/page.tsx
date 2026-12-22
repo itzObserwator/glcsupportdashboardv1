@@ -6,6 +6,7 @@ import Link from "next/link";
 import { TopBar } from "@/components/layout/TopBar";
 import { AppShell } from "@/components/layout/AppShell";
 import { useDesk } from "@/lib/deskClient";
+import { teams } from "@/lib/desk";
 import { useTickets } from "@/lib/ticketsStore";
 import { useClock, useRecord, stamp, download } from "@/lib/workspace";
 import { topics, topicKeys } from "@/lib/supportTopics";
@@ -141,8 +142,8 @@ export default function Reports() {
               <option value="">All current owners</option>
               {Array.from(
                 new Set(
-                  [...all, ...desk.chats]
-                    .map((t) => t.owner || "Unassigned")
+                  [...desk.agents, ...teams, ...all.map((t) => t.owner || "Unassigned"), ...desk.chats.map((t) => t.owner || "Unassigned")]
+                    .filter(Boolean)
                     .concat(owner ? [owner] : []),
                 ),
               ).map((x) => (
@@ -194,23 +195,30 @@ export default function Reports() {
               <option>Origin</option>
             </select>
           </div>
-          {groups.map(([label, total, done, risk]) => (
-            <div key={label}>
-              <div className="row between">
-                <strong>{label}</strong>
-                <small>
-                  {total} created · {done} closed · {risk} at risk
-                </small>
+          {groups.map(([label, total, done, risk]) => {
+            const pct = list.length ? Math.round((total / list.length) * 100) : 0;
+            return (
+              <div key={label}>
+                <div className="row between">
+                  <strong>{label}</strong>
+                  <small>
+                    {total} created ({pct}%) · {done} closed · {risk} at risk
+                  </small>
+                </div>
+                <div className="mt-2 h-2 rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-[#2780C4]"
+                    style={{ width: pct + "%" }}
+                  />
+                </div>
               </div>
-              <div className="mt-2 h-2 rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-[#2780C4]"
-                  style={{ width: (total / list.length) * 100 + "%" }}
-                />
-              </div>
-            </div>
-          ))}
-          {!list.length && "No tickets match this period and filters."}
+            );
+          })}
+          {!list.length && (
+            <p className="detail text-[#5c7488]">
+              No tickets match this period and filters.
+            </p>
+          )}
           <button
             className="primary self-start"
             disabled={!list.length}
@@ -218,7 +226,11 @@ export default function Reports() {
           >
             {error ? "Retry export" : "Generate CSV report"}
           </button>
-          <p role="alert">{error}</p>
+          {error && (
+            <p role="alert" className="text-xs font-medium text-[#b42318]">
+              {error}
+            </p>
+          )}
         </section>
         <ChatMetrics options={options} />
         <section className="panel stack">
@@ -229,30 +241,37 @@ export default function Reports() {
           </p>
           {schedule ? (
             <div className="row between">
-              <span>
-                {schedule.id} · {schedule.days} days ·{" "}
-                {schedule.area || "All areas"} ·{" "}
-                {schedule.owner || "All owners"} ·{" "}
-                {schedule.origin || "All channels"}
-                <br />
-                Last run · {schedule.last || "Awaiting first run"}
-                <br />
+              <div className="stack gap-1 text-sm">
+                <span>
+                  {schedule.id} · {schedule.days} days ·{" "}
+                  {schedule.area || "All areas"} ·{" "}
+                  {schedule.owner || "All owners"} ·{" "}
+                  {schedule.origin || "All channels"}
+                </span>
+                <small>
+                  Last run · {schedule.last || "Awaiting first run"} ·{" "}
+                  {schedule.interval === 1 ? "Daily" : "Weekly"} · by{" "}
+                  {schedule.group} · next {stamp(schedule.next)}
+                </small>
                 {schedule.error && (
-                  <>
-                    {schedule.error}
+                  <div className="row pt-1">
+                    <small
+                      role="alert"
+                      className="font-medium text-[#b42318]"
+                    >
+                      {schedule.error}
+                    </small>
                     <button
-                      className="secondary"
+                      className="secondary !py-1.5 !px-3"
                       onClick={() =>
                         scheduleReport({ ...schedule, error: undefined })
                       }
                     >
                       Retry
                     </button>
-                  </>
+                  </div>
                 )}
-                {schedule.interval === 1 ? "Daily" : "Weekly"} · by{" "}
-                {schedule.group} · next {stamp(schedule.next)}
-              </span>
+              </div>
               <button
                 className="secondary"
                 onClick={() => scheduleReport(null)}

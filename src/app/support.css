@@ -628,7 +628,7 @@ dialog label {
 }
 @media (max-width: 767px) {
   .dashboard-shell .dashboard-topbar .topbar-search input {
-    padding-right: 4px !important;
+    padding-right: 6px;
   }
   .dashboard-shell .dashboard-topbar .topbar-search input::placeholder {
     color: #536b83;
@@ -717,9 +717,6 @@ dialog label {
   }
 }
 @media (max-width: 767px) {
-  .dashboard-shell .dashboard-topbar input[type="search"] {
-    padding-right: 6px !important;
-  }
   .dashboard-shell .dashboard-topbar .toolbar {
     gap: 5px;
   }
@@ -780,9 +777,6 @@ dialog label {
   }
   .heatmap-panel .heatmap-hours {
     font-size: 11px;
-  }
-  .dashboard-shell .activity-tooltip {
-    left: 5% !important;
   }
 }
 

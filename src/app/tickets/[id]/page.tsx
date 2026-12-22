@@ -203,6 +203,7 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
             <textarea
               className="control"
               rows={5}
+              maxLength={4000}
               aria-label="Email draft"
               value={draft}
               onChange={(e) => edit(e.target.value)}

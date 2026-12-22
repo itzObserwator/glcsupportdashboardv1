@@ -207,10 +207,12 @@ export default function Users() {
                   </button>
                 </div>
               ) : (
-                "Account unavailable"
+                <p className="detail text-[#5c7488]">Account unavailable</p>
               )
             ) : (
-              "Select a user to see their support history and assets."
+              <p className="detail text-[#5c7488]">
+                Select a user to see their support history and assets.
+              </p>
             )}
           </section>
         </div>

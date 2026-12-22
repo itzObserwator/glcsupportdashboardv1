@@ -25,7 +25,8 @@ import {
   animateStagger,
   prefersReducedMotion,
 } from "@/lib/motion";
-import { Ticket, Clock, Hourglass, ChevronDown } from "lucide-react";
+import { Ticket, Clock, Hourglass } from "lucide-react";
+import { Select } from "@/components/ui/Select";
 import { SupportAdmin } from "@/components/admin/SupportAdmin";
 import { AppShell } from "@/components/layout/AppShell";
 import { MetricValues } from "@/components/MetricValues";
@@ -654,27 +655,19 @@ function ExecutiveDashboard() {
                 Edit dates
               </button>
             )}
-            <span className="relative inline-flex items-center">
-              <select
-                className="rounded-full border border-[#cfdeeb] bg-white appearance-none pl-4 pr-10 py-2 text-[13px] font-medium text-[#203e56] hover:border-[#8bbde3]"
-                aria-label="Chart date range"
-                value={editing ? "Custom range" : period}
-                onChange={(e) => {
-                  const next = e.target.value as Period;
-                  if (next === "Custom range") setEditing(windowRange.dates);
-                  else selectPeriod(next);
-                }}
-              >
-                {periods.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                size={16}
-                className="pointer-events-none absolute right-3"
-              />
-            </span>
+            <Select
+              pill
+              ariaLabel="Chart date range"
+              className="min-w-[168px]"
+              triggerClassName="bg-white border-[#cfdeeb] hover:border-[#8bbde3]"
+              value={editing ? "Custom range" : period}
+              options={[...periods]}
+              onChange={(value) => {
+                const next = value as Period;
+                if (next === "Custom range") setEditing(windowRange.dates);
+                else selectPeriod(next);
+              }}
+            />
           </div>
         </div>
         {editing && (
@@ -758,7 +751,7 @@ function ExecutiveDashboard() {
                     className="activity-tooltip"
                     hidden={activeBin === null}
                     style={{
-                      left: `${Math.min(65, Math.max(5, (selectedPoint.x / 540) * 100 - 10))}%`,
+                      left: `${Math.min(58, Math.max(4, (selectedPoint.x / 540) * 100 - 12))}%`,
                     }}
                   >
                     <b>{bins[plottedBin].title}</b>

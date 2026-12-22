@@ -337,6 +337,7 @@ export function Thread({
             <textarea
               className="control flex-1"
               rows={2}
+              maxLength={4000}
               aria-label="Reply"
               placeholder="Type your response…"
               value={draft}
