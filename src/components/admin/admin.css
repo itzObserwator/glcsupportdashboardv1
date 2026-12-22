@@ -82,6 +82,10 @@
   margin-top: auto;
   position: relative;
 }
+.lead-cards .kpi-visual {
+  margin-top: auto;
+  width: 100%;
+}
 .lead-cards .kpi-sparkline .lead-bin {
   display: flex;
   align-items: flex-end;

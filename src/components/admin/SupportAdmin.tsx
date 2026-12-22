@@ -3,6 +3,11 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { MetricValues } from "@/components/MetricValues";
+import {
+  MiniDonutGauge,
+  MiniLinearBars,
+  MiniSegmentedBar,
+} from "@/components/KpiVisuals";
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import {
@@ -212,7 +217,23 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
         delay: 0.22,
       });
       animateBarsY(root, ".lead-bin i", 0.16);
-      animateBarsX(root, ".lead-bar i", 0.2);
+      animateBarsX(root, ".lead-bar i, .lead-cards [data-mini-bar-x]", 0.2);
+      root
+        .querySelectorAll<SVGCircleElement>("[data-mini-ring]")
+        .forEach((ring) => {
+          const circ = Number(ring.dataset.ringCirc || 0);
+          const offset = Number(ring.dataset.ringOffset || 0);
+          gsap.fromTo(
+            ring,
+            { strokeDashoffset: circ },
+            {
+              strokeDashoffset: offset,
+              duration: 0.7,
+              delay: 0.2,
+              ease: EASE_OUT,
+            },
+          );
+        });
       root
         .querySelectorAll<HTMLElement>("[data-lead-num]")
         .forEach((el) => {
@@ -444,21 +465,52 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
                     <span className="dashboard-trend">{badge}</span>
                   </span>
                 </span>
-                <span className="kpi-sparkline">
-                  {topicKeys.map((topic, i) => (
-                    <span key={topic} className="lead-bin">
-                      <i
-                        style={{ height: 3 + (42 * values[i]) / (peak || 1) }}
-                        className={
-                          peak && values[i] === peak ? "lead-peak" : undefined
-                        }
-                      />
-                      <span className="lead-bin-label">
-                        {topics[topic].label} · {values[i]}
+                {index === 0 ? (
+                  <span className="kpi-sparkline">
+                    {topicKeys.map((topic, i) => (
+                      <span key={topic} className="lead-bin">
+                        <i
+                          style={{ height: 3 + (42 * values[i]) / (peak || 1) }}
+                          className={
+                            peak && values[i] === peak ? "lead-peak" : undefined
+                          }
+                        />
+                        <span className="lead-bin-label">
+                          {topics[topic].label} · {values[i]}
+                        </span>
                       </span>
-                    </span>
-                  ))}
-                </span>
+                    ))}
+                  </span>
+                ) : index === 1 ? (
+                  <MiniDonutGauge
+                    value={total}
+                    total={cases.length}
+                    caption={
+                      total > 0
+                        ? `${total} need an owner`
+                        : "All cases assigned"
+                    }
+                    detail={`of ${cases.length} open cases`}
+                    tone={total > 0 ? "amber" : "green"}
+                  />
+                ) : index === 2 ? (
+                  <MiniSegmentedBar
+                    items={topicKeys.map((topic, i) => ({
+                      label: topics[topic].label,
+                      value: values[i],
+                    }))}
+                    total={cases.length}
+                  />
+                ) : (
+                  <MiniLinearBars
+                    items={topicKeys.map((topic, i) => ({
+                      label: topics[topic].label,
+                      value: values[i],
+                    }))}
+                    total={tickets}
+                    tone="urgent"
+                  />
+                )}
                 <span className="kpi-caption">
                   <span>
                     {peak
