@@ -103,22 +103,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
         .join(" | "),
     ];
   });
-  const metrics = [
-    ["Awaiting support", pending.length, "/conversations?queue=Needs%20reply"],
-    [
-      "Longest wait",
-      pending.length && d.agent
-        ? age(now - Math.min(...pending.map(waitingSince)))
-        : "—",
-      "/conversations?queue=Needs%20reply",
-    ],
-    [
-      "First response",
-      average(responses.map((c) => c.firstReply! - c.opened)),
-      "/reports",
-    ],
-    ["Overdue updates", overdue.length, "/tickets?view=Follow-up%20due"],
-  ];
+  const metrics: (string | number)[][] = [];
   if (!options)
     metrics.push(
       [
@@ -133,8 +118,22 @@ export function ChatMetrics({ options }: { options?: Options }) {
         "/conversations?queue=Unshared",
       ],
     );
-  if (options)
+  else
     metrics.push(
+      ["Awaiting support", pending.length, "/conversations?queue=Needs%20reply"],
+      [
+        "Longest wait",
+        pending.length && d.agent
+          ? age(now - Math.min(...pending.map(waitingSince)))
+          : "—",
+        "/conversations?queue=Needs%20reply",
+      ],
+      [
+        "First response",
+        average(responses.map((c) => c.firstReply! - c.opened)),
+        "/reports",
+      ],
+      ["Overdue updates", overdue.length, "/tickets?view=Follow-up%20due"],
       [
         "Customer rating",
         ratings.length
@@ -199,8 +198,6 @@ export function ChatMetrics({ options }: { options?: Options }) {
     (t.commitments || []).map((e) => ({ ...e, t })),
   );
   const clear =
-    !pending.length &&
-    !overdue.length &&
     !cases.some(
       (t) =>
         !t.sharedAt ||
@@ -435,7 +432,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
                     ? "Unable to confirm the queue. Reconnecting…"
                     : !d.version
                       ? "Loading current work…"
-                      : "No replies, references, approvals or handoffs pending. No overdue updates."}
+                      : "No references, approvals or handoffs pending."}
                 </p>
               ) : (
                 <div className={"chat-stats " + (i ? "outcomes" : "")}>
@@ -457,11 +454,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
                       ([label, value]) =>
                         (i === 1 || (!!value && value !== "—")) &&
                         Number(
-                          [
-                            "First response",
-                            "Resolved in chat",
-                            "Converted",
-                          ].includes(String(label)),
+                          ["Resolved in chat", "Converted"].includes(String(label)),
                         ) === i,
                     )
                     .map(([label, value, url]) => {

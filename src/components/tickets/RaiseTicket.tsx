@@ -1,4 +1,5 @@
 "use client";
+import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
@@ -33,7 +34,7 @@ export function RaiseTicket({
       .join("\n")
       .slice(0, 2000),
     reference: c.reference || "",
-    owner: c.owner || d.agent,
+    owner: c.owner || d.agent || previewAgent,
     ...draft,
   };
   const [revision, refresh] = useState(0);
@@ -108,7 +109,11 @@ export function RaiseTicket({
               {accounts.find((x) => x.id === c.account)?.name} · {c.account}
             </strong>
             {topics[c.topic].label} · {c.id}
-            <small>Full chat and attachments linked automatically</small>
+            <small>
+              {c.sample
+                ? "Sample ticket · saved in this tab only"
+                : "Full chat and attachments linked automatically"}
+            </small>
           </div>
           {Object.keys(draft).length > 0 && (
             <div className="detail">

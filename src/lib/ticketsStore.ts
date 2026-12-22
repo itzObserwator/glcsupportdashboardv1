@@ -509,7 +509,7 @@ export function useTickets(): TicketItem[] {
     () => INITIAL_TICKETS,
   );
   const { tickets, version } = useDesk();
-  return version === -1 ? local : tickets;
+  return version === -1 ? [...tickets, ...local] : tickets;
 }
 
 export function updateTicket(

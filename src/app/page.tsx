@@ -14,7 +14,6 @@ import { useDesk } from "@/lib/deskClient";
 import {
   demoNow,
   demoTickets,
-  demoConversations,
   type DashboardTicket,
 } from "@/lib/dashboardDemo";
 import { useState } from "react";
@@ -316,26 +315,7 @@ export default function DashboardPage() {
     <AppShell>
       <TopBar />
       <div className="dashboard-content">
-        {sample ? (
-          <section className="stack chat-overview">
-            <div className="row between">
-              <h2 className="section-title">Conversation overview · Sample</h2>
-              <Link className="text-link" href="/conversations">
-                Separate preview inbox →
-              </Link>
-            </div>
-            <div className="chat-stats">
-              {demoConversations.map(([label, value]) => (
-                <article key={label} className="panel stack">
-                  <span>{label}</span>
-                  <strong>{value}</strong>
-                </article>
-              ))}
-            </div>
-          </section>
-        ) : (
-          <ChatMetrics />
-        )}
+        {!sample && <ChatMetrics />}
         <section
           className="dashboard-kpis"
           aria-label="Key performance indicators"

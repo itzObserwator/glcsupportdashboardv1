@@ -1,6 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { due, stamp } from "./workspace";
+import { previewAction, restorePreview, previewAgent } from "./previewChat";
 import { blank, type Desk } from "./desk";
 let data: Desk & { error?: string } = blank,
   timer: ReturnType<typeof setInterval> | undefined,
@@ -24,9 +25,12 @@ async function request(body?: object) {
       result.version !== data.version ||
       result.agent !== data.agent ||
       result.error !== data.error ||
-      result.agents.length !== data.agents.length
+      (result.version !== -1 && result.agents.length !== data.agents.length)
     ) {
-      data = result;
+      data =
+        result.version === -1
+          ? restorePreview({ ...result, agents: [previewAgent] })
+          : result;
       listeners.forEach((f) => f());
     }
   }
@@ -118,6 +122,11 @@ export async function act(action: string, id: string, fields: object = {}) {
     )
   )
     throw Error("Handoff unchanged.");
+  if (data.version === -1) {
+    data = previewAction(data, action, id, fields);
+    listeners.forEach((f) => f());
+    return data;
+  }
   return request({
     action,
     id,

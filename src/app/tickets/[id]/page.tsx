@@ -1,4 +1,5 @@
 "use client";
+import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -64,7 +65,7 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
     if (convo) {
       if (
         convo.owner &&
-        convo.owner !== desk.agent &&
+        convo.owner !== (desk.agent || previewAgent) &&
         !window.confirm(
           "Send a reply on a ticket assigned to " + convo.owner + "?",
         )
@@ -150,6 +151,7 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
             ticket={t}
             thread={(t.chatId || t.id) + ":" + (convo?.reopened || 0)}
             messages={convo?.messages ?? (t.chatId ? chat : t.messages)}
+            preview={convo?.sample}
             shared={!!convo && !convo.sample}
             onSend={reply}
             reply={topics[topic].reply}
@@ -232,17 +234,43 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
         )}
       </section>
       <aside className="panel">
-        <SupportReview
-          key={
-            (t.revision || topic) +
-            ":" +
-            t.reopens?.length +
-            ":" +
-            (t.reference || "")
-          }
-          ticket={t}
-          topic={topic}
-        />
+        {convo?.sample ? (
+          <div className="stack">
+            <h2 className="section-title">Sample ticket · {t.id}</h2>
+            <small>
+              Saved in this tab only · {t.priority} priority ·{" "}
+              {t.owner || "Unassigned"}
+            </small>
+            <strong>
+              {topics[topic].label} · {t.reason}
+            </strong>
+            <p>{t.issue}</p>
+            {t.reference && <p>{t.reference}</p>}
+            <strong>Investigation</strong>
+            <p>{t.investigation}</p>
+            <strong>Reason for delay</strong>
+            <p>{t.delay}</p>
+            {t.followUp && <p>Next update · {stamp(t.followUp)}</p>}
+            <Link className="text-link" href={"/conversations?id=" + convo.id}>
+              {t.sharedAt
+                ? "View reference in chat"
+                : "Share reference in chat"}{" "}
+              →
+            </Link>
+          </div>
+        ) : (
+          <SupportReview
+            key={
+              (t.revision || topic) +
+              ":" +
+              t.reopens?.length +
+              ":" +
+              (t.reference || "")
+            }
+            ticket={t}
+            topic={topic}
+          />
+        )}
       </aside>
     </div>
   );

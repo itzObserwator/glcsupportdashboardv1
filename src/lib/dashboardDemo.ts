@@ -83,14 +83,3 @@ function buildDemo(): DashboardTicket[] {
   return tickets;
 }
 export const demoTickets = buildDemo();
-export const demoConversations = [
-  ["Awaiting support", "18"],
-  ["Longest wait", "12m"],
-  ["First response", "2m"],
-  [
-    "Overdue updates",
-    String(
-      demoTickets.filter((t) => t.followUp && t.followUp < demoNow).length,
-    ),
-  ],
-] as const;

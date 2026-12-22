@@ -1,4 +1,5 @@
 "use client";
+import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -79,7 +80,9 @@ export default function Conversations() {
           (filter === "Unshared" && ticket(c) && !ticket(c)?.sharedAt) ||
           (filter === "Open" && !c.closed) ||
           (filter === "Needs reply" && waiting(c)) ||
-          (filter === "Mine" && c.owner === d.agent && !c.closed) ||
+          (filter === "Mine" &&
+            c.owner === (d.agent || previewAgent) &&
+            !c.closed) ||
           (filter === "Unassigned" && !c.owner && !c.closed) ||
           filter === stateOf(c, ticket(c))),
     )
@@ -95,10 +98,15 @@ export default function Conversations() {
       <TopBar title="Conversations" />
       <div className="workspace">
         {d.version === -1 && (
-          <Link href="/admin" className="detail">
-            Read-only preview · Set up your support lead password to manage
-            chats →
-          </Link>
+          <div className="row between">
+            <small>
+              Sample workspace · Replies and tickets stay in this tab. No
+              customer messages are sent.
+            </small>
+            <Link href="/admin" className="text-link">
+              Set up live support →
+            </Link>
+          </div>
         )}
         <div className="chat-layout">
           <aside className={"panel stack inbox " + (c ? "max-md:hidden" : "")}>
@@ -286,16 +294,17 @@ function Conversation({
     [resolve, show] = useState(""),
     [again, resend] = useState(false),
     [copied, copy] = useState(false);
+  const agent = c.sample && d.version === -1 ? previewAgent : d.agent;
   async function run(action: string, fields: object = {}) {
     if (busy) return false;
     if (
       ["resolve", "reply", "share"].includes(action) &&
       c.owner &&
-      c.owner !== d.agent &&
+      c.owner !== agent &&
       !window.confirm(
         c.owner +
           " owns this conversation. Send as " +
-          d.agent +
+          agent +
           " and keep the current assignment?",
       )
     )
@@ -316,7 +325,7 @@ function Conversation({
   }
   const [revised, setRevised] = useState("");
   const expired = !!t && (!t.followUp || t.followUp <= now);
-  const active = !!d.agent && !c.closed;
+  const active = !!agent && !c.closed;
   return (
     <>
       <section className="panel stack thread">
@@ -348,17 +357,17 @@ function Conversation({
           {active && !c.owner && (
             <button
               className="text-link"
-              onClick={() => run("assign", { owner: d.agent })}
+              onClick={() => run("assign", { owner: agent })}
             >
               Accept chat
             </button>
           )}
-          {active && c.owner && c.owner !== d.agent && (
+          {active && c.owner && c.owner !== agent && (
             <button
               className="text-link"
               onClick={() => {
                 if (window.confirm("Take over from " + c.owner + "?"))
-                  void run("assign", { owner: d.agent });
+                  void run("assign", { owner: agent });
               }}
             >
               Take over
@@ -375,6 +384,11 @@ function Conversation({
           )}
           {c.closed && c.rating && (
             <span className="tag">Rated {c.rating}/5</span>
+          )}
+          {c.closed && c.sample && (
+            <button className="text-link" onClick={() => run("reopen")}>
+              Reopen sample chat
+            </button>
           )}
           {c.closed && d.agent && <Reopen id={c.id} ticket={t?.id} />}
         </div>
@@ -426,7 +440,9 @@ function Conversation({
               {t.seenAt
                 ? "Received"
                 : t.sharedAt
-                  ? "Sent · awaiting receipt"
+                  ? c.sample
+                    ? "Posted in sample chat"
+                    : "Sent · awaiting receipt"
                   : "Reference pending"}
             </summary>
             <div className="row between">
@@ -496,7 +512,9 @@ function Conversation({
                     ? "Sending…"
                     : failed[t.id]
                       ? "Retry reference"
-                      : "Send reference to customer"}
+                      : c.sample
+                        ? "Post reference in sample chat"
+                        : "Send reference to customer"}
                 </button>
               </>
             ) : (
@@ -510,7 +528,9 @@ function Conversation({
         )}
         {error && <p role="alert">{error}</p>}
         {active && !c.firstReply && (
-          <small>Reply to the customer before raising a ticket.</small>
+          <small>
+            Reply first. If the issue needs more time, raise a ticket.
+          </small>
         )}
         <div className={tools ? "hidden xl:contents" : "contents"}>
           <Thread
@@ -520,8 +540,8 @@ function Conversation({
             thread={c.id + ":" + (c.reopened || 0)}
             messages={c.messages}
             shared={!c.sample}
-            preview={!d.agent}
-            closed={!!c.closed || !d.agent}
+            preview={c.sample}
+            closed={!active}
             onSend={(m, options) =>
               run("reply", {
                 ...options,

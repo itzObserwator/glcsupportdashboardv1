@@ -154,11 +154,7 @@ export function Thread({
         </button>
       )}
       {closed ? (
-        <p className="tag">
-          {preview
-            ? "Preview · set up support access to reply"
-            : "Closed · reopen to reply"}
-        </p>
+        <p className="tag">Closed · reopen to reply</p>
       ) : (
         <form
           className="stack"
@@ -348,11 +344,14 @@ export function Thread({
               }}
             />
             <button
-              aria-label={shared ? "Send" : "Save locally"}
+              aria-label={
+                preview ? "Send sample reply" : shared ? "Send" : "Save locally"
+              }
               className="primary"
               disabled={changed || busy || (!draft.trim() && !attachment)}
             >
               <Send size={16} />
+              {chatId && <span>Send</span>}
             </button>
           </div>
         </form>
