@@ -350,6 +350,11 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
       badge: "of " + tickets + (tickets === 1 ? " ticket" : " tickets"),
     },
   ] as const;
+  const activeExecutives = desk.agents.filter((a) => a !== "Support lead");
+  const validRecipient = activeExecutives.includes(recipient) ? recipient : "";
+  const inactiveSet = new Set(
+    (desk.roster || []).filter((m) => m.disabled).map((m) => m.name),
+  );
   const owners = Array.from(
     new Set([...desk.agents, ...cases.map((c) => c.owner).filter(Boolean)]),
   );
@@ -390,20 +395,20 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
   );
   const selectedRows=list.slice(0,limit).filter(c=>Object.hasOwn(picked,c.id));
   async function bulkAssign(){
-    if(!recipient||saving||!selectedRows.length||!await confirmAction("Assign "+selectedRows.length+" selected cases to "+recipient+"? Linked chats and tickets move together.","Assign cases","Assign"))return;
+    if(!validRecipient||saving||!selectedRows.length||!await confirmAction("Assign "+selectedRows.length+" selected cases to "+validRecipient+"? Linked chats and tickets move together.","Assign cases","Assign"))return;
     save(true);
     const failures:string[]=[];
     for(const c of selectedRows){
       try{
         if(c.owner!==picked[c.id])throw Error("Owner changed");
-        if(c.chat)await act("assign",c.chat.id,{owner:recipient,previousOwner:c.owner});
+        if(c.chat)await act("assign",c.chat.id,{owner:validRecipient,previousOwner:c.owner});
         else if(!sample||!updateTicket(c.id,t=>{
           if((t.owner||"")!==c.owner||t.stage==="closed")throw Error("Case changed");
-          return {...t,owner:recipient}
+          return {...t,owner:validRecipient}
         }))throw Error("Unavailable");
       }catch{failures.push(c.id)}
     }
-    notify(failures.length?"Review cases that could not be assigned · "+failures.join(", "):selectedRows.length+" assigned to "+recipient);
+    notify(failures.length?"Review cases that could not be assigned · "+failures.join(", "):selectedRows.length+" assigned to "+validRecipient);
     pick({});save(false);
   }
   function filter(g: Group, person = "", topic = "") {
@@ -547,6 +552,11 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
                   {teamSet.has(w.name) && (
                     <em className="lead-team-tag not-italic">Team</em>
                   )}
+                  {inactiveSet.has(w.name) && (
+                    <em className="lead-team-tag lead-inactive-tag not-italic">
+                      Deactivated
+                    </em>
+                  )}
                 </span>
                 <span>{w.total - w.tickets}</span>
                 <span>{w.tickets}</span>
@@ -598,8 +608,8 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
         </div>
         <div className="row mb-3">
         <button className="text-link" disabled={saving} onClick={()=>pick(selectedRows.length?{}:Object.fromEntries(list.slice(0,limit).map(c=>[c.id,c.owner])))}>{selectedRows.length?"Clear selection":"Select visible cases"}</button>
-        {selectedRows.length>0&&<><select className="control max-w-xs" aria-label="Assign selected to" disabled={saving} value={recipient} onChange={e=>choose(e.target.value)}><option value="">Choose executive</option>{desk.agents.filter(a=>a!=="Support lead").map(n=><option key={n}>{n}</option>)}</select>
-        <button className="primary" disabled={!recipient||saving||!!desk.error} onClick={bulkAssign}>{saving?"Assigning…":"Assign selected ("+selectedRows.length+")"}</button></>}
+        {selectedRows.length>0&&<><select className="control max-w-xs" aria-label="Assign selected to" disabled={saving} value={validRecipient} onChange={e=>choose(e.target.value)}><option value="">Choose executive</option>{activeExecutives.map(n=><option key={n}>{n}</option>)}</select>
+        <button className="primary" disabled={!validRecipient||saving||!!desk.error} onClick={bulkAssign}>{saving?"Assigning…":"Assign selected ("+selectedRows.length+")"}</button></>}
         </div>
         <div className="lead-filters" onChange={() => { setLimit(10); pick({}); }}>
           <label>

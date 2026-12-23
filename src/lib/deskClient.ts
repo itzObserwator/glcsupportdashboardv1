@@ -43,24 +43,41 @@ async function request(body?: object) {
   }
   return result as Desk;
 }
-function readPreviewAgents(): string[] {
-  if (typeof window === "undefined") return previewAgents;
+function readPreviewRoster(): {
+  agents: string[];
+  roster?: { name: string; team: string; disabled?: boolean }[];
+} {
+  if (typeof window === "undefined") return { agents: previewAgents };
   try {
     const raw = window.localStorage.getItem("glc-support:preview-roster");
-    if (!raw) return previewAgents;
-    const parsed = JSON.parse(raw) as { name: string; disabled?: boolean }[];
-    if (!Array.isArray(parsed)) return previewAgents;
-    const active = parsed.filter((m) => !m.disabled && m.name).map((m) => m.name);
-    return Array.from(new Set([...active, supportAdmin]));
+    if (!raw) return { agents: previewAgents };
+    const parsed = JSON.parse(raw) as {
+      name: string;
+      team?: string;
+      disabled?: boolean;
+    }[];
+    if (!Array.isArray(parsed)) return { agents: previewAgents };
+    const roster = parsed
+      .filter((m) => !!m.name)
+      .map((m) => ({
+        name: m.name,
+        team: m.team || "",
+        disabled: !!m.disabled,
+      }));
+    const active = roster.filter((m) => !m.disabled).map((m) => m.name);
+    return {
+      agents: Array.from(new Set([...active, supportAdmin])),
+      roster,
+    };
   } catch {
-    return previewAgents;
+    return { agents: previewAgents };
   }
 }
 function syncPreview(){
   if(data.version!==-1)return;
   const chats=data.chats.map(c=>({...c,owner:previewOwner(c.id)??c.owner}));
   const tickets=data.tickets.map(t=>({...t,owner:chats.find(c=>c.id===t.chatId)?.owner??t.owner}));
-  const agents = readPreviewAgents();
+  const { agents, roster } = readPreviewRoster();
   const signature =
     document.cookie
       .split("; ")
@@ -68,14 +85,15 @@ function syncPreview(){
       .sort()
       .join(";") +
     "|" +
-    agents.join(",");
+    JSON.stringify(roster || agents);
   if (
     signature !== ownerSignature ||
     chats.some((c, i) => c.owner !== data.chats[i].owner) ||
-    JSON.stringify(agents) !== JSON.stringify(data.agents)
+    JSON.stringify(agents) !== JSON.stringify(data.agents) ||
+    JSON.stringify(roster) !== JSON.stringify(data.roster)
   ) {
     ownerSignature = signature;
-    data = { ...data, chats, tickets, agents };
+    data = { ...data, chats, tickets, agents, roster };
     listeners.forEach((f) => f());
   }
 }

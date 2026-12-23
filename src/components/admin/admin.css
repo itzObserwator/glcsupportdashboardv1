@@ -367,6 +367,10 @@
   color: #4a657d;
   flex-shrink: 0;
 }
+.lead-team-tag.lead-inactive-tag {
+  background: #fceded;
+  color: #b42318;
+}
 .lead-red {
   color: #af3039;
   font-weight: 600;

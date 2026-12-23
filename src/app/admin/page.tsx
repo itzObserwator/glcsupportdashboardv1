@@ -240,7 +240,13 @@ export default function Admin() {
             </div>
 
             <div className="stack gap-2" aria-label="Current executives">
-              <div className="record">
+              <div className="record-head" aria-hidden="true">
+                <span>Executive</span>
+                <span>Team</span>
+                <span>Status</span>
+                <span>Action</span>
+              </div>
+              <div className="record roster-row">
                 <strong>Support lead</strong>
                 <span className="muted">All teams</span>
                 <span className="tag ok">Active</span>
@@ -252,7 +258,7 @@ export default function Admin() {
                 </p>
               )}
               {roster.map((member) => (
-                <div key={member.name} className="record">
+                <div key={member.name} className="record roster-row">
                   <strong>{member.name}</strong>
                   <span>{member.team}</span>
                   <span className={member.disabled ? "tag urgent" : "tag ok"}>

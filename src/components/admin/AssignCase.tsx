@@ -39,6 +39,11 @@ export function AssignCase({
   const desk = useDesk();
   const title = item.chat ? assignmentLabel(item.owner, true) : "Assign case";
   const executives = desk.agents.filter((name) => name !== "Support lead");
+  const ownerDeactivated =
+    !!item.owner &&
+    item.owner !== "Support lead" &&
+    !teams.includes(item.owner) &&
+    !executives.includes(item.owner);
   const tickets = useTickets();
   const now = useClock();
   const linked = new Set(tickets.map((t) => t.chatId));
@@ -121,7 +126,16 @@ export function AssignCase({
           {item.name} · {topics[item.topic].label}
         </strong>
         <p className="text-sm break-words line-clamp-3">{item.issue}</p>
-        <small>Current owner · {item.owner || "Unassigned"}</small>
+        <small>
+          Current owner · {item.owner || "Unassigned"}
+          {ownerDeactivated ? " (deactivated)" : ""}
+        </small>
+        {ownerDeactivated && (
+          <small className="text-[#b42318]">
+            Current owner is deactivated — select an active executive or team to
+            reassign.
+          </small>
+        )}
         <label>Find executive<input className="control" type="search" value={query} onChange={e=>search(e.target.value)} placeholder="Search by name"/></label>
         <label>
           {item.chat ? "Assign to" : "New owner"}
@@ -132,6 +146,11 @@ export function AssignCase({
             onChange={(e) => setOwner(e.target.value)}
           >
             <option value="">Unassigned</option>
+            {ownerDeactivated && (
+              <option value={item.owner} disabled>
+                {item.owner} (deactivated)
+              </option>
+            )}
             <optgroup label="Support executives">
               {executives
                 .filter(

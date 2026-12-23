@@ -8,10 +8,18 @@ function key(id:string){
 export function previewOwner(id:string){
  const name=key(id);
  if(!name)return;
- const code=document.cookie.split("; ").find(c=>c.startsWith(name+"="))?.split("=")[1];
- return code===undefined ? undefined : owners[Number(code)];
+ const raw=document.cookie.split("; ").find(c=>c.startsWith(name+"="))?.slice(name.length+1);
+ if(raw===undefined)return;
+ if(/^\d+$/.test(raw))return owners[Number(raw)];
+ try{
+  const decoded=decodeURIComponent(raw.replace(/^n:/,""));
+  return /^n:/.test(raw)&&/^[a-zA-Z0-9 ._-]{1,60}$/.test(decoded)?decoded:undefined;
+ }catch{return;}
 }
 export function publishOwner(id:string,owner:string){
- const name=key(id),index=owners.indexOf(owner);
- if(name && index>=0) document.cookie=name+"="+index+"; Path=/; SameSite=Strict";
+ const name=key(id);
+ if(!name)return;
+ const index=owners.indexOf(owner);
+ if(index>=0) document.cookie=name+"="+index+"; Path=/; SameSite=Strict";
+ else if(/^[a-zA-Z0-9 ._-]{1,60}$/.test(owner)) document.cookie=name+"=n:"+encodeURIComponent(owner)+"; Path=/; SameSite=Strict";
 }
