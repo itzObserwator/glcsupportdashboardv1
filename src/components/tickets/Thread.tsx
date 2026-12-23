@@ -45,6 +45,13 @@ export function Thread({
     [next, schedule] = useState("");
   const fulfill = promised !== undefined;
 
+  const [privateNote, writeNote] = useRecord(scope + ":private", "");
+  const [noteLog, saveNoteLog] = useRecord<
+    { id: string; text: string; at: number; author: string }[]
+  >(scope + ":notes", []);
+  const [noteSavedAt, setNoteSavedAt] = useState<number | null>(null);
+  const [composerMode, setComposerMode] = useState<"reply" | "note">("reply");
+  const [find, searchReplies] = useState("");
   const target = useSearchParams().get("message");
   const [attachment, attach] = useState<ThreadMsg["attachment"]>();
   const changed = revision !== draftRevision && !!(draft || attachment);
@@ -158,9 +165,10 @@ export function Thread({
         <p className="tag">Closed · reopen to reply</p>
       ) : (
         <form
-          className="stack"
+          className="stack composer-form"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (composerMode === "note") return;
             if (changed) return;
             if (fulfill && promised !== ticket?.followUp)
               return fail(
@@ -252,111 +260,261 @@ export function Thread({
             </div>
           )}
           <div className="row between">
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                if (!draft && !attachment) review(draftRevision);
-                set([draft, reply].filter(Boolean).join(" "));
-              }}
+            <div
+              className="inline-flex rounded-full border border-[#d6e2ec] bg-[#f4f8fc] p-0.5 text-xs"
+              role="group"
+              aria-label="Composer mode"
             >
-              Use suggested reply
-            </button>
-            <small>
-              {draft.length}/4,000 ·{" "}
-              {shared
-                ? "Shared · visible to customer"
-                : "Local only · no delivery"}
-            </small>
-          </div>
-          {attachment && (
-            <div className="detail">
-              {attachment.url.startsWith("data:image/") && (
-                <Image
-                  unoptimized
-                  width={140}
-                  height={96}
-                  className="max-h-24 object-contain"
-                  alt="Attachment preview"
-                  src={attachment.url}
-                />
-              )}
-              <a download={attachment.name} href={attachment.url}>
-                {attachment.name} ↓
-              </a>
               <button
-                disabled={busy}
                 type="button"
-                className="text-link justify-self-start"
-                onClick={() => attach(undefined)}
+                aria-pressed={composerMode === "reply"}
+                onClick={() => setComposerMode("reply")}
+                className={
+                  "rounded-full px-3 py-1 font-medium transition-colors " +
+                  (composerMode === "reply"
+                    ? "bg-white text-[#0f2a3f] shadow-xs"
+                    : "text-[#526b81]")
+                }
               >
-                Remove attachment
+                Reply
+              </button>
+              <button
+                type="button"
+                aria-pressed={composerMode === "note"}
+                onClick={() => setComposerMode("note")}
+                className={
+                  "rounded-full px-3 py-1 font-medium transition-colors " +
+                  (composerMode === "note"
+                    ? "bg-[#fef7e0] text-[#8a5d00] shadow-xs"
+                    : "text-[#526b81]")
+                }
+              >
+                Internal note
               </button>
             </div>
-          )}
-          {error && <p role="alert">{error}</p>}
-          <div className="flex items-center gap-2">
-            <label
-              className="cursor-pointer p-2 focus-within:ring-2"
-              title="PDF, JPG or PNG · 1 MB"
-            >
-              <Paperclip size={17} />
-              <input
-                disabled={busy}
-                type="file"
-                className="sr-only"
-                aria-label="Attach file"
-                accept=".pdf,.png,.jpg,.jpeg"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  if (
-                    !["image/png", "image/jpeg", "application/pdf"].includes(
-                      file.type,
-                    ) ||
-                    file.size > 1000000
+            {composerMode === "reply" ? (
+              <details className="reply-library">
+                <summary className="text-link cursor-pointer">
+                  Saved replies
+                </summary>
+                <input
+                  className="control"
+                  placeholder="Search saved replies"
+                  aria-label="Search saved replies"
+                  value={find}
+                  onChange={(e) => searchReplies(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
+                />
+                {[
+                  reply,
+                  "I’m checking your account history. I’ll update you here.",
+                  "I’ve transferred your case to our support admin for further review.",
+                  "Your credits have been restored. Please refresh your wallet and confirm the update.",
+                ]
+                  .filter(
+                    (x) =>
+                      x && x.toLowerCase().includes(find.toLowerCase()),
                   )
-                    return fail(
-                      "Choose a PDF, PNG or JPG up to 1 MB and retry.",
-                    );
-                  const reader = new FileReader();
-                  wait(true);
-                  reader.onloadend = () => {
-                    wait(false);
-                    if (!reader.result)
-                      return fail("Could not read file. Please retry.");
-                    if (!draft && !attachment) review(draftRevision);
-                    attach({ name: file.name, url: String(reader.result) });
-                    fail("");
-                  };
-                  reader.readAsDataURL(file);
-                }}
-              />
-            </label>
-            <textarea
-              className="control flex-1"
-              rows={2}
-              maxLength={4000}
-              aria-label="Reply"
-              placeholder="Type your response…"
-              value={draft}
-              onChange={(e) => {
-                if (!draft && !attachment) review(draftRevision);
-                set(e.target.value);
-              }}
-            />
-            <button
-              aria-label={
-                preview ? "Send sample reply" : shared ? "Send" : "Save locally"
-              }
-              className="primary"
-              disabled={changed || busy || (!draft.trim() && !attachment)}
-            >
-              <Send size={16} />
-              {chatId && <span>Send</span>}
-            </button>
+                  .map((x) => (
+                    <button
+                      className="text-link text-left block py-2"
+                      key={x}
+                      type="button"
+                      onClick={(e) => {
+                        if (!draft && !attachment) review(draftRevision);
+                        set([draft, x].filter(Boolean).join(" "));
+                        e.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                      }}
+                    >
+                      {x}
+                    </button>
+                  ))}
+              </details>
+            ) : (
+              <small className="font-medium text-[#8a5d00]">
+                Private · visible on this device only
+              </small>
+            )}
+            <small>
+              {composerMode === "note"
+                ? privateNote.length + "/2,000 · Internal only"
+                : draft.length +
+                  "/4,000 · " +
+                  (shared ? "Visible to customer" : "Local only")}
+            </small>
           </div>
+          {composerMode === "note" ? (
+            <div className="stack gap-2">
+              {noteLog.length > 0 && (
+                <div className="flex max-h-28 flex-col gap-1.5 overflow-y-auto rounded-xl border border-[#f2dfb0] bg-[#fffdf5] p-2">
+                  {noteLog.map((n) => (
+                    <div
+                      key={n.id}
+                      className="flex items-start justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="whitespace-pre-wrap text-[#3d2d00]">
+                          {n.text}
+                        </p>
+                        <small className="text-[#8a5d00]">
+                          {n.author} · {stamp(n.at)}
+                        </small>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-link link-inline shrink-0 text-[11px]"
+                        onClick={() =>
+                          saveNoteLog(noteLog.filter((x) => x.id !== n.id))
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-end gap-2">
+                <textarea
+                  className="control note-textarea flex-1"
+                  rows={2}
+                  maxLength={2000}
+                  aria-label="Internal investigation note"
+                  placeholder="Write a private note (never sent to the customer)…"
+                  value={privateNote}
+                  onChange={(e) => {
+                    writeNote(e.target.value);
+                    setNoteSavedAt(Date.now());
+                  }}
+                />
+                <button
+                  type="button"
+                  className="secondary btn-compact shrink-0"
+                  disabled={!privateNote.trim()}
+                  onClick={() => {
+                    const entry = {
+                      id: String(Date.now()),
+                      text: privateNote.trim(),
+                      at: Date.now(),
+                      author: actor(),
+                    };
+                    if (saveNoteLog([entry, ...noteLog])) {
+                      writeNote("");
+                      setNoteSavedAt(entry.at);
+                    }
+                  }}
+                >
+                  Save note
+                </button>
+              </div>
+              <small role="status" className="text-[#8a5d00]">
+                {noteSavedAt
+                  ? "Saved locally · " + stamp(noteSavedAt)
+                  : "Local only · not synced across devices"}
+              </small>
+            </div>
+          ) : (
+            <>
+              {attachment && (
+                <div className="detail">
+                  {attachment.url.startsWith("data:image/") && (
+                    <Image
+                      unoptimized
+                      width={140}
+                      height={96}
+                      className="max-h-24 object-contain"
+                      alt="Attachment preview"
+                      src={attachment.url}
+                    />
+                  )}
+                  <a download={attachment.name} href={attachment.url}>
+                    {attachment.name} ↓
+                  </a>
+                  <button
+                    disabled={busy}
+                    type="button"
+                    className="text-link justify-self-start"
+                    onClick={() => attach(undefined)}
+                  >
+                    Remove attachment
+                  </button>
+                </div>
+              )}
+              {error && <p role="alert">{error}</p>}
+              <div className="flex items-center gap-2">
+                <label
+                  className="cursor-pointer p-2 focus-within:ring-2"
+                  title="PDF, JPG or PNG · 1 MB"
+                >
+                  <Paperclip size={17} />
+                  <input
+                    disabled={busy}
+                    type="file"
+                    className="sr-only"
+                    aria-label="Attach file"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      if (
+                        !["image/png", "image/jpeg", "application/pdf"].includes(
+                          file.type,
+                        ) ||
+                        file.size > 1000000
+                      )
+                        return fail(
+                          "Choose a PDF, PNG or JPG up to 1 MB and retry.",
+                        );
+                      const reader = new FileReader();
+                      wait(true);
+                      reader.onloadend = () => {
+                        wait(false);
+                        if (!reader.result)
+                          return fail("Could not read file. Please retry.");
+                        if (!draft && !attachment) review(draftRevision);
+                        attach({
+                          name: file.name,
+                          url: String(reader.result),
+                        });
+                        fail("");
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+                <textarea
+                  className="control flex-1"
+                  rows={2}
+                  maxLength={4000}
+                  aria-label="Reply"
+                  placeholder="Type your response…"
+                  value={draft}
+                  onChange={(e) => {
+                    if (!draft && !attachment) review(draftRevision);
+                    set(e.target.value);
+                  }}
+                />
+                <button
+                  aria-label={
+                    preview
+                      ? "Send sample reply"
+                      : shared
+                        ? "Send"
+                        : "Save locally"
+                  }
+                  className="primary shrink-0"
+                  disabled={changed || busy || (!draft.trim() && !attachment)}
+                >
+                  <Send size={16} />
+                  {chatId && <span>Send</span>}
+                </button>
+              </div>
+            </>
+          )}
         </form>
       )}
     </>

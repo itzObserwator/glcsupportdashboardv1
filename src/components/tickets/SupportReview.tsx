@@ -198,13 +198,13 @@ export function SupportReview({
   const records = evidence.filter((r) => same(r.id) || r.refs?.some(same));
   const mine = hits.filter((t) => t.userId === id);
   const assets = records.filter((r) => r.account === id);
-  const problem = checkRef(id, topic, ref);
+  const problem = checkRef(id, topic, ref,desk.version===-1);
   const related = tickets.filter(
     (t) =>
       t.id !== ticket.id &&
       accountId(t) === id &&
       t.stage !== "closed" &&
-      sameClaim(id, t.reference, ref),
+      sameClaim(id, t.reference, ref, desk.version === -1),
   );
   const closed = ticket.stage === "closed",
     escalate = action === "Escalated";
@@ -637,6 +637,7 @@ export function SupportReview({
       )}
       <AccountContext
         id={id}
+        caseId={ticket.id}
         topic={topic}
         scope={shared ? receiptKey : undefined}
       />

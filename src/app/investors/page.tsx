@@ -1,17 +1,19 @@
 "use client";
 import Link from "next/link";
+import {useState} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { promptAction } from "@/components/ui/ConfirmDialog";
 import { AppShell } from "@/components/layout/AppShell";
 import { TopBar } from "@/components/layout/TopBar";
 import { UserChats } from "@/components/tickets/UserChats";
 import { accounts, roleName } from "@/lib/accounts";
 import { useTickets } from "@/lib/ticketsStore";
-import { accountId, stamp, useRecord, csv, download } from "@/lib/workspace";
+import { useTransactions } from "@/lib/transactionsStore";
+import { accountId, csv, download } from "@/lib/workspace";
 import { ticketStatus } from "@/lib/desk";
 import { useDesk } from "@/lib/deskClient";
 import { AccountContext } from "@/components/tickets/AccountContext";
 export default function Users() {
+  const [section,show]=useState("Chats");
   const params = useSearchParams();
   const router = useRouter();
   const q = params.get("q") || "";
@@ -38,8 +40,8 @@ export default function Users() {
   );
   const a = list.find((x) => x.id === id);
   const tickets = useTickets().filter((t) => accountId(t) === id);
-  const { agent, chats } = useDesk();
-  const [referrals, save] = useRecord<Record<string, string>>("referrals", {});
+  const paymentCount = useTransactions().filter((t) => t.userId === id).length;
+  const { chats } = useDesk();
   return (
     <AppShell>
       <TopBar title="Users" />
@@ -58,7 +60,7 @@ export default function Users() {
             value={role}
             onChange={(e) => filter(e.target.value)}
           >
-            {["All roles", "Investor", "Agent", "Field Officer"].map((x) => (
+            {["All roles", "User", "Agent", "Field Officer"].map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
@@ -90,7 +92,11 @@ export default function Users() {
         <div className="split">
           <div className="panel stack">
             <h2>Directory · {list.length}</h2>
-            {!list.length && "No matching accounts"}
+            {!list.length && (
+              <p className="detail py-6 text-center text-[#5c7488]">
+                No matching accounts.
+              </p>
+            )}
             {list.map((u) => (
               <Link
                 key={u.id}
@@ -99,7 +105,7 @@ export default function Users() {
               >
                 <strong>{u.name}</strong>
                 <span>{u.id}</span>
-                <span>{roleName(u.role)}</span>
+                <span className="tag">{roleName(u.role)}</span>
                 <span className="tag">{u.kyc}</span>
               </Link>
             ))}
@@ -115,7 +121,9 @@ export default function Users() {
                 <h2>
                   {a.name} · {roleName(a.role)}
                 </h2>
-                <UserChats key={a.id} account={a.id} />
+<nav className="row">{["Chats","Tickets","Records"].map(x=><button key={x} aria-pressed={section===x} className={section===x?"primary":"secondary"} onClick={()=>show(x)}>{x === "Records" ? `Records & payments (${paymentCount})` : x === "Tickets" ? `Tickets (${tickets.length})` : x}</button>)}</nav>
+{section==="Chats"&&<UserChats key={a.id} account={a.id} />}
+{section==="Tickets"&&<>
                 <strong>Tickets ({tickets.length})</strong>
                 {tickets.map((t) => (
                   <Link className="detail" href={"/tickets/" + t.id} key={t.id}>
@@ -127,66 +135,7 @@ export default function Users() {
                     {t.outcome} · {t.issue}
                   </Link>
                 ))}
-                <AccountContext id={a.id} />
-                {a.role === "User" &&
-                  (referrals[a.id] ? (
-                    <div className="detail">
-                      {referrals[a.id]}
-                      <small>Local record only · no automated delivery</small>
-                      {agent &&
-                        !referrals[a.id].includes("Acknowledged manually") && (
-                          <button
-                            className="text-link"
-                            onClick={async () => {
-                              const by = await promptAction({
-                                title: "Record external acknowledgement",
-                                message:
-                                  "Who confirmed receipt outside this dashboard?",
-                                inputLabel: "Confirmed by",
-                                inputPlaceholder: "Name or team",
-                                inputRequired: true,
-                                confirmLabel: "Save record",
-                              });
-                              if (by?.trim())
-                                save({
-                                  ...referrals,
-                                  [a.id]:
-                                    referrals[a.id].replace(
-                                      / · (awaiting acknowledgement|no delivery · acknowledgement unconfirmed)$/,
-                                      "",
-                                    ) +
-                                    " · Acknowledged manually by " +
-                                    by.trim() +
-                                    " · recorded by " +
-                                    agent +
-                                    " · " +
-                                    stamp(),
-                                });
-                            }}
-                          >
-                            Record external acknowledgement
-                          </button>
-                        )}
-                    </div>
-                  ) : (
-                    <button
-                      disabled={!agent}
-                      className="secondary"
-                      onClick={() =>
-                        save({
-                          ...referrals,
-                          [a.id]:
-                            "Wealth management · local referral by " +
-                            agent +
-                            " · " +
-                            stamp() +
-                            " · no delivery · acknowledgement unconfirmed",
-                        })
-                      }
-                    >
-                      Record wealth referral locally · no delivery
-                    </button>
-                  ))}
+</>}{section==="Records"&&<AccountContext id={a.id} />}
               </>
             ) : id ? (
               accounts.some((x) => x.id === id) ? (

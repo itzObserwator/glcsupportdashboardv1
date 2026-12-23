@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import gsap from "gsap";
+import { animateStagger, prefersReducedMotion } from "@/lib/motion";
 import { usePathname } from "next/navigation";
-import { useScheduledReport } from "@/lib/reports";
 import { Menu } from "lucide-react";
 import { ConfirmHost } from "@/components/ui/ConfirmDialog";
 import { ToastHost } from "@/components/ui/Toast";
@@ -37,10 +38,23 @@ export function AppShell({
   children,
   bgClass = "bg-[#F6F9FC]",
 }: AppShellProps) {
-  useScheduledReport();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main || prefersReducedMotion() || main.querySelector("[data-gsap-root]"))
+      return;
+    const ctx = gsap.context(() => {
+      animateStagger(main, ".workspace > .panel, .split > .panel", {
+        y: 12,
+        duration: 0.36,
+        stagger: 0.055,
+      });
+    }, main);
+    return () => ctx.revert();
+  }, [pathname]);
   React.useEffect(() => {
     if (!sidebarOpen) return;
     const menu = document.getElementById("workspace-nav");
@@ -122,14 +136,14 @@ export function AppShell({
           </button>
         </div>
 
-        <main key={pathname} className="page-enter-cards w-full flex-1 min-w-0">
+        <main ref={mainRef} key={pathname} data-subpage-gsap="" className="page-enter-cards w-full flex-1 min-w-0">
           {children}
         </main>
         <footer className="border-t border-[#EAEEF3] px-8 py-4 text-[11px] text-[#5c7488]">
-          © 2026 Green Land Capital ·{" "}
+          © 2026 Green Land Capital · Support Console v3.4 ·{" "}
           {process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
             ? "Support Admin"
-            : "Support Console v3.4"}
+            : "Support Executive"}
         </footer>
       </div>
       <ConfirmHost />

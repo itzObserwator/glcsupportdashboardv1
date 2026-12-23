@@ -30,6 +30,8 @@ export function clearSubmittedDraft(key: string, submitted: string) {
   if (localStorage.getItem(keyFor(key)) === JSON.stringify(submitted))
     save(key, "");
 }
+const serverNull = () => null;
+const serverZero = () => 0;
 export function useRecord<T>(
   key: string,
   initial: T,
@@ -37,17 +39,22 @@ export function useRecord<T>(
   const raw = useSyncExternalStore(
     subscribe,
     () => localStorage.getItem(keyFor(key)),
-    () => null,
+    serverNull,
   );
   const data = useMemo(() => (raw === null ? null : JSON.parse(raw)), [raw]);
   return [raw === null ? initial : data, (value) => save(key, value)];
 }
-export const profile = { name: "Tilak Yadav", email: "", alerts: true };
+export const profile = {
+  name: process.env.NEXT_PUBLIC_GLC_ADMIN === "1" ? "Demo admin" : "Demo agent",
+  email: "",
+  alerts: true,
+};
 export function actor() {
-  return (
-    JSON.parse(localStorage.getItem(keyFor("profile")) || "null")?.name ||
-    profile.name
-  );
+  if (typeof window !== "undefined") {
+    const saved = JSON.parse(localStorage.getItem(keyFor("profile")) || "null")?.name;
+    if (saved) return saved;
+  }
+  return process.env.NEXT_PUBLIC_GLC_ADMIN === "1" ? "Demo admin" : "Demo agent";
 }
 export const stamp = (time = Date.now()) =>
   new Date(time).toLocaleString("en-IN", {
@@ -93,8 +100,15 @@ export function useClock() {
   return useSyncExternalStore(
     clock,
     () => Math.floor(Date.now() / 30000) * 30000,
-    () => 0,
+    serverZero,
   );
+}
+export function durationLabel(hours: number) {
+  const minutes = Math.round(hours * 60);
+  if (minutes === 0 && hours > 0) return "<1 min";
+  if (minutes < 60) return minutes + " min";
+  const rest = minutes % 60;
+  return Math.floor(minutes / 60) + "h" + (rest ? " " + rest + "m" : "");
 }
 export function log(t: TicketItem, title: string, note: string) {
   return [

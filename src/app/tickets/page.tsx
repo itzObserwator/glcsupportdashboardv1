@@ -1,4 +1,5 @@
 "use client";
+import { age as elapsed } from "@/lib/desk";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -190,7 +191,7 @@ export default function Tickets() {
   }
   const filtered = focus ? base.filter((t) => matches(t, focus)) : base;
   const statusLabel = (v: string) =>
-    v +
+    (v==="Open"?"All open":v) +
     " (" +
     (v === "Closed" ? base : filtered).filter((t) => matches(t, v)).length +
     ")";
@@ -249,7 +250,8 @@ export default function Tickets() {
         <div className="panel stack">
           <div className="row between">
             <strong aria-live="polite">
-              {desk.agent ? "Shared" : "Sample · local only"} · {tab}
+              {desk.agent ? "Shared" : "Sample · local only"} ·{" "}
+              {tab === "Open" ? "All open" : tab}
               {focus && " · " + focus} ({list.length})
             </strong>
             <div className="row">
@@ -501,6 +503,7 @@ export default function Tickets() {
                         : t.status}{" "}
                     {t.outcome}
                   </span>
+                  {t.sharedAt && <span className="tag ok">{t.seenAt?"Reference seen":"Reference shared"}</span>}
                   {t.stage !== "closed" && (
                     <>
                       {priority(t) === "Urgent" && (
@@ -543,7 +546,7 @@ export default function Tickets() {
                   <small className={due(t) <= now ? "text-red-700" : ""}>
                     SLA{" "}
                     {due(t) <= now
-                      ? "overdue"
+                      ? "overdue by "+elapsed(now-due(t))
                       : remaining(t, now).toLowerCase()}{" "}
                     · {stamp(due(t))}
                   </small>

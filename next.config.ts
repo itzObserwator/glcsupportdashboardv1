@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   ...(process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
-    ? { distDir: ".next-admin", devIndicators: false }
+    ? { distDir: ".next-admin" }
     : {}),
   webpack(config) {
     // Keep the optional Webpack build on the same Tailwind pipeline as dev.

@@ -16,7 +16,7 @@ import {
 import { ticketTopic, topics } from "./supportTopics";
 export type Options = {
   group: string;
-  days: string;
+  days: string;start?:number;end?:number;
   owner: string;
   origin: string;
   area: string;
@@ -39,12 +39,13 @@ export type Job = {
 export function report(
   all: TicketItem[],
   now: number,
-  { days, group, owner, origin, area }: Options,
+  { days, group, owner, origin, area,start,end }: Options,
 ) {
-  const from = now - Number(days) * 86400000;
+  const from = start??(Math.floor((now+19800000)/86400000)*86400000-19800000-(Number(days)-1)*86400000);
+  const until=Math.min(end??now,now);
   const list = all.filter(
     (t) =>
-      opened(t) <= now &&
+      opened(t) <= until &&
       opened(t) >= from &&
       (!area || ticketTopic(t) === area) &&
       (!owner || (t.owner || "Unassigned") === owner) &&
@@ -67,12 +68,12 @@ export function report(
     ["Resolved", resolved.length],
     ["Rejected", rejected.length],
     ["Successful cycles", timed.length],
-    ["At risk", list.filter((t) => atRisk(t, now)).length],
+    ["Due within 1 hour", list.filter(t=>atRisk(t,now)&&due(t)>now).length],
+    ["Overdue", list.filter(t=>t.stage!=="closed"&&due(t)<=now).length],
     [
       "Average resolution",
       timed.length
-        ? (timed.reduce((n, t) => n + t.hours, 0) / timed.length).toFixed(1) +
-          " h"
+        ? Math.round(timed.reduce((n,t)=>n+t.hours,0)*60/timed.length)+" min"
         : "—",
     ],
   ];
@@ -92,20 +93,20 @@ export function report(
     ] as const;
   });
   const description = [
-    days + " days",
+    start !== undefined ? "Custom range" : days + " days",
     area || "All areas",
     owner || "All owners",
     origin || "All channels",
   ].join(" · ");
   const data = csv([
-    ["Filters", description, stamp(from), stamp(now)],
+    ["Filters", description, stamp(from), stamp(until)],
     [
       "Mean resolution hours from opening or reopening (excludes rejected and open cycles)",
       metrics.at(-1)![1],
       "Successful cycles",
       timed.length,
     ],
-    [group, "Created", "Closed", "At risk"],
+    [group, "Created", "Closed", "Overdue / due soon (1h)"],
     ...groups.map((row) => [...row]),
     [],
     [

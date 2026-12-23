@@ -1,202 +1,209 @@
-"use client";
+import { topics, type Topic } from "@/lib/supportTopics";
 
-export function MiniDonutGauge({
-  value,
-  total,
-  caption,
-  detail,
-  tone = "blue",
-}: {
-  value: number;
-  total: number;
-  caption: string;
-  detail: string;
-  tone?: "blue" | "amber" | "urgent" | "green";
-}) {
-  const pct = total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0;
-  const r = 20;
-  const c = 2 * Math.PI * r;
-  const offset = c - (pct / 100) * c;
-  const colorMap = {
-    blue: { stroke: "#2780c4", track: "#eaf3fb" },
-    amber: { stroke: "#c99016", track: "#fbf3dc" },
-    urgent: { stroke: "#d14b4b", track: "#fceded" },
-    green: { stroke: "#2f8f5c", track: "#e8f4ec" },
-  };
-  const colors = colorMap[tone];
+type Area = { topic: Topic; value: number };
+type Slice = { label: string; value: number };
 
+const shortNames: Record<Topic, string> = {
+  general: "Gen",
+  field: "Field",
+  credits: "Cred",
+  maintenance: "Maint",
+  land: "Land",
+  subscription: "Subs",
+  certified: "Cert",
+};
+const blues = ["#277fc4", "#92bfe0"];
+
+function rankedAreas(areas: Area[]) {
+  const sorted = areas
+    .filter((a) => a.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .map(({ topic, value }) => ({ label: topics[topic].label, value }));
+  if (sorted.length <= 4) return sorted;
+  return [
+    ...sorted.slice(0, 3),
+    {
+      label: "Other areas",
+      value: sorted.slice(3).reduce((sum, a) => sum + a.value, 0),
+    },
+  ];
+}
+
+export function CaseColumns({ areas }: { areas: Area[] }) {
+  const max = Math.max(1, ...areas.map((a) => a.value));
   return (
     <span
-      className="kpi-visual kpi-donut-row"
+      className="case-plot case-columns"
       role="img"
-      aria-label={`${pct}% (${value} of ${total}) ${caption}`}
+      aria-label={areas
+        .map(({ topic, value }) => `${topics[topic].label}: ${value}`)
+        .join(", ")}
     >
-      <svg className="kpi-donut-svg" viewBox="0 0 52 52" aria-hidden="true">
+      {areas.map(({ topic, value }) => (
+        <span className="lead-bin" key={topic}>
+          <span
+            className="case-column"
+            style={{ height: (value / max) * 100 + "%" }}
+          >
+            <b>{value}</b>
+            {value > 0 && <i />}
+          </span>
+          <span className="case-abbr">{shortNames[topic]}</span>
+          <span className="case-tip">
+            {topics[topic].label} · {value}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function AssignmentDonut({
+  unassigned,
+  total,
+}: {
+  unassigned: number;
+  total: number;
+}) {
+  if (!total) return <span className="case-plot">No open cases</span>;
+  const slices: Slice[] = [
+    { label: "Unassigned", value: unassigned },
+    { label: "Assigned", value: total - unassigned },
+  ];
+  const radius = 40;
+  const circumference = 2 * Math.PI * radius;
+  const pct = Math.round((slices[0].value * 100) / total);
+  return (
+    <span className="case-plot case-round">
+      <svg viewBox="0 0 108 108" aria-hidden="true">
+        {slices.map(({ label, value }, i) => {
+          if (!value) return null;
+          const prior = slices.slice(0, i).reduce((n, s) => n + s.value, 0);
+          const arc = (circumference * value) / total;
+          const gap = value === total ? 0 : Math.min(1.8, arc * 0.08);
+          return (
+            <circle
+              key={label}
+              cx="54"
+              cy="54"
+              r={radius}
+              fill="none"
+              transform="rotate(-90 54 54)"
+              stroke={blues[i]}
+              strokeWidth="21"
+              strokeDasharray={`${arc - gap} ${circumference - arc + gap}`}
+              strokeDashoffset={(-prior * circumference) / total - gap / 2}
+            >
+              <title>
+                {label} · {value} of {total}
+              </title>
+            </circle>
+          );
+        })}
+
         <circle
-          cx="26"
-          cy="26"
-          r={r}
+          cx="54"
+          cy="54"
+          r="26"
           fill="none"
-          stroke={colors.track}
-          strokeWidth="6"
-        />
-        <circle
-          data-mini-ring=""
-          data-ring-circ={c.toFixed(2)}
-          data-ring-offset={offset.toFixed(2)}
-          cx="26"
-          cy="26"
-          r={r}
-          fill="none"
-          stroke={colors.stroke}
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-          transform="rotate(-90 26 26)"
+          stroke="#abc4d7"
+          strokeDasharray="1 3"
         />
         <text
-          x="26"
-          y="26"
+          x="54"
+          y="54"
           textAnchor="middle"
           dominantBaseline="central"
-          fill="#0f2a3f"
-          fontSize="11"
+          fill="#112e43"
+          fontSize="14"
           fontWeight="600"
         >
           {pct}%
         </text>
       </svg>
-      <span className="kpi-donut-meta">
-        <span className="kpi-donut-title">{caption}</span>
-        <span className="kpi-donut-sub">{detail}</span>
+      <span className="case-key">
+        {slices.map(({ label, value }, i) => (
+          <span
+            key={label}
+            className="case-key-row"
+            title={label + " · " + value + " of " + total}
+          >
+            <i style={{ background: blues[i] }} />
+            <span>{label}</span>
+            <b>{value}</b>
+          </span>
+        ))}
       </span>
     </span>
   );
 }
 
-const SEG_COLORS = [
-  "#2780c4",
-  "#5aa0d6",
-  "#1a5d93",
-  "#8fc0e6",
-  "#2f8f5c",
-  "#c99016",
-  "#b8d6ed",
-];
-
-export function MiniSegmentedBar({
-  items,
-  total,
-}: {
-  items: { label: string; value: number }[];
-  total: number;
-}) {
-  const nonZero = items
-    .map((item, i) => ({ ...item, color: SEG_COLORS[i % SEG_COLORS.length] }))
-    .filter((item) => item.value > 0)
-    .sort((a, b) => b.value - a.value);
-  const sum = nonZero.reduce((n, x) => n + x.value, 0);
-  const denom = Math.max(1, sum);
-
+export function ReplyBars({ areas }: { areas: Area[] }) {
+  const peak = areas.reduce((best, area) =>
+    area.value > best.value ? area : best,
+  );
+  const tied=areas.filter(a=>a.value===peak.value).length;
+  const active = areas.filter((area) => area.value > 0).length;
   return (
-    <span className="kpi-visual kpi-segmented">
-      <span
-        className="kpi-seg-track"
-        role="img"
-        aria-label={
-          nonZero.length
-            ? nonZero.map((x) => `${x.label}: ${x.value}`).join(", ")
-            : "No cases"
-        }
-      >
-        {nonZero.length > 0 ? (
-          nonZero.map((seg) => (
-            <span
-              key={seg.label}
-              data-mini-bar-x=""
-              title={`${seg.label} · ${seg.value}`}
+    <>
+      <span className="reply-bars">
+        {areas.map((area) => (
+          <span
+            key={area.topic}
+            className="lead-bin"
+            aria-label={topics[area.topic].label + " · " + area.value}
+            role="img"
+          >
+            <i
+              className={peak.value && area.value===peak.value ? "reply-peak" : undefined}
               style={{
-                width: `${(seg.value / denom) * 100}%`,
-                background: seg.color,
+                height: peak.value ? 3 + (42 * area.value) / peak.value : 3,
               }}
             />
-          ))
-        ) : (
-          <span className="kpi-seg-empty" />
-        )}
-      </span>
-      <span className="kpi-seg-legend">
-        {nonZero.length > 0 ? (
-          nonZero.slice(0, 2).map((seg) => (
-            <span key={seg.label} className="kpi-seg-chip">
-              <i style={{ background: seg.color }} />
-              {seg.label} · {seg.value}
+            <span className="case-abbr">{shortNames[area.topic]}</span>
+            <span className="case-tip">
+              {topics[area.topic].label} · {area.value}
             </span>
-          ))
-        ) : (
-          <span className="kpi-seg-chip">
-            {total > 0 ? "0 waiting of " + total + " open" : "All caught up"}
           </span>
-        )}
+        ))}
       </span>
-    </span>
+      <span className="kpi-caption">
+        <span>
+          {peak.value
+            ? tied>1 ? tied+" tied at "+peak.value : `Peak · ${topics[peak.topic].label} (${peak.value})`
+            : "No replies pending"}
+        </span>
+        <span>
+          {active} of {areas.length} areas
+        </span>
+      </span>
+    </>
   );
 }
 
-export function MiniLinearBars({
-  items,
-  total,
-  tone = "urgent",
-}: {
-  items: { label: string; value: number }[];
-  total: number;
-  tone?: "urgent" | "blue";
-}) {
-  const ranked = items
-    .filter((x) => x.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .slice(0, 3);
-  const max = Math.max(1, ...ranked.map((x) => x.value));
-  const fill = tone === "urgent" ? "#d14b4b" : "#2780c4";
-  const track = tone === "urgent" ? "#fceded" : "#eaf3fb";
-
+export function OverdueBars({ areas }: { areas: Area[] }) {
+  const rows = rankedAreas(areas);
+  const max = Math.max(1, ...rows.map((a) => a.value));
   return (
-    <span
-      className="kpi-visual kpi-linear-list"
-      role="img"
-      aria-label={
-        ranked.length
-          ? ranked.map((x) => `${x.label}: ${x.value}`).join(", ")
-          : "No items"
-      }
-    >
-      {ranked.length > 0 ? (
-        ranked.map((item) => (
-          <span key={item.label} className="kpi-linear-row">
-            <span className="kpi-linear-label">{item.label}</span>
-            <span className="kpi-linear-track" style={{ background: track }}>
-              <i
-                data-mini-bar-x=""
-                style={{
-                  width: `${(item.value / max) * 100}%`,
-                  background: fill,
-                }}
-              />
+    <span className="case-plot case-bars">
+      {rows.length === 0
+        ? "No overdue tickets"
+        : rows.map(({ label, value }) => (
+            <span
+              key={label}
+              className="case-bar"
+              title={label + " · " + value}
+            >
+              <span>{label}</span>
+              <span className="case-track">
+                <i
+                  data-mini-bar-x=""
+                  style={{ width: (100 * value) / max + "%" }}
+                />
+              </span>
+              <b>{value}</b>
             </span>
-            <span className="kpi-linear-val">{item.value}</span>
-          </span>
-        ))
-      ) : (
-        <span className="kpi-linear-empty">
-          <span className="kpi-linear-track" style={{ background: "#e8f4ec" }}>
-            <i style={{ width: "100%", background: "#2f8f5c", opacity: 0.45 }} />
-          </span>
-          <span className="kpi-linear-empty-text">
-            {total > 0 ? "All within SLA" : "No overdue tickets"}
-          </span>
-        </span>
-      )}
+          ))}
     </span>
   );
 }

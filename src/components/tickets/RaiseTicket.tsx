@@ -49,12 +49,12 @@ export function RaiseTicket({
       t.submitterId === "ID: " + c.account &&
       t.stage !== "closed" &&
       (t.topic === c.topic ||
-        sameClaim(c.account, t.reference, fields.reference)),
+        sameClaim(c.account, t.reference, fields.reference, d.version === -1)),
   );
   const conflict = related.some((t) =>
-    sameClaim(c.account, t.reference, fields.reference),
+    sameClaim(c.account, t.reference, fields.reference, d.version === -1),
   );
-  const warning = checkRef(c.account, c.topic, fields.reference);
+  const warning = checkRef(c.account, c.topic, fields.reference,d.version===-1);
   return (
     <Modal
       title="Raise ticket"

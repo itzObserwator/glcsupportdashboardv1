@@ -7,11 +7,13 @@ import {
   rmdirSync,
 } from "node:fs";
 import { randomUUID, randomBytes } from "node:crypto";
-import { load, status, digest } from "@/lib/sessionServer";
+import { restoreGrant, type CreditRestoration } from "@/lib/creditRestoration";
+import { adminHost, load, status, digest } from "@/lib/sessionServer";
 import { initialThreads } from "@/lib/chats";
 import { accounts, areas, reasons, evidence } from "@/lib/accounts";
 import { topics, type Topic } from "@/lib/supportTopics";
 import {
+  supportAdmin,
   checkRef,
   sameClaim,
   verification,
@@ -23,6 +25,7 @@ import {
 import type { TicketItem, ThreadMsg } from "@/lib/ticketsStore";
 
 type State = {
+  restorations?: CreditRestoration[];
   version: number;
   chats: Chat[];
   tickets: TicketItem[];
@@ -52,13 +55,21 @@ type User = Awaited<ReturnType<typeof status>>;
 function receivingTeams(agent: string) {
   const roster = load()?.agents || [];
   return teams.filter((team) =>
-    roster.some((member) => member.team === team && member.name !== agent),
+    roster.some(
+      (member) => !member.disabled && member.team === team && member.name !== agent,
+    ),
   );
 }
 function view(s: State, u: User) {
+  const roster = (load()?.agents || []).map((a) => ({
+    name: a.name,
+    team: a.team,
+    disabled: !!a.disabled,
+  }));
   return Response.json(
     {
       version: s.version,
+      restorations: s.restorations || [],
       invitations: Object.fromEntries(
         Object.values(s.links).map((l) => [l.account, l.expires]),
       ),
@@ -70,7 +81,8 @@ function view(s: State, u: User) {
       team: u.team,
       lead: u.lead,
       receivingTeams: u.agent ? receivingTeams(u.agent) : [],
-      agents: ["Support lead", ...(load()?.agents || []).map((a) => a.name)],
+      agents: ["Support lead", ...roster.filter((a) => !a.disabled).map((a) => a.name)],
+      roster,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -150,6 +162,27 @@ export async function POST(req: Request) {
   const now = Date.now(),
     agent = user.agent,
     action = b.action;
+  if (action === "restoreCredits") {
+    if (customer || adminHost || !agent)
+      return failure("Executive access required.", 403);
+    if (
+      Object.keys(b).some(
+        (key) =>
+          !["action", "id", "account", "reason","category","caseId", "confirmLate"].includes(key),
+      )
+    )
+      return failure("Only the original grant can be restored.");
+    return commit((s) => {
+      const error = restoreGrant(s, b.id, b, agent);
+      if (error)
+        return failure(
+          error,
+          s.restorations?.some((r) => r.txnId === b.id) ? 409 : 400,
+        );
+      s.version++;
+      return view(s, user);
+    });
+  }
   if (!customer && (action === "invite" || action === "revoke")) {
     const account = accounts.find((a) => a.id === b.id);
     if (!account) return failure("Account missing");
@@ -356,9 +389,13 @@ export async function POST(req: Request) {
     });
     const previousOwner = c.owner;
     const done = () => {
-      if (previousOwner && previousOwner !== c.owner)
+      if (
+        previousOwner !== c.owner &&
+        (previousOwner || (action === "assign" && c.owner === supportAdmin))
+      )
         (c.transfers ??= []).push({
           from: previousOwner,
+          reason:action==="assign"?clean(b.reason):undefined,
           to: c.owner,
           at: now,
         });
@@ -518,7 +555,7 @@ export async function POST(req: Request) {
           if (t.status === "Escalated") t.status = "In review";
         }
         t.owner = owner;
-        t.activityLog.unshift(entry("Assigned", owner));
+        t.activityLog.unshift(entry("Assigned", [owner,clean(b.reason)].filter(Boolean).join(" · ")));
         t.updated = now;
       }
       return done();

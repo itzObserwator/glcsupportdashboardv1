@@ -1,9 +1,12 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import type { BadgeVariant } from "@/components/ui/Badge";
+import { previewPayments, previewRecords } from "./previewHistory";
+import { useDesk } from "./deskClient";
+import { canRestore, type CreditRestoration } from "./creditRestoration";
+import { useMemo, useSyncExternalStore } from "react";
+import type { BadgeVariant, TicketItem } from "./ticketsStore";
 
-export type TransactionStatus = "Successful" | "Pending" | "Failed";
+export type TransactionStatus = "Partially paid" | "Successful" | "Pending" | "Failed";
 export type CreditsStatus =
   "Credited" | "Not Credited" | "Pending" | "Debited" | "Refunded" | "N/A";
 
@@ -14,6 +17,7 @@ export interface TransactionRecord {
   userId: string;
   userRole: "User" | "Agent" | "Field Officer";
   type:
+    | "Maintenance payment"
     | "Subscription"
     | "Credit Purchase"
     | "Withdrawal"
@@ -28,6 +32,7 @@ export interface TransactionRecord {
   creditsAwarded: boolean;
   creditsAmount: number;
   creditsStatus: CreditsStatus;
+  restoration?: CreditRestoration;
   creditedAt?: string;
   grantDue?: number;
   grantChecked?: number;
@@ -78,18 +83,56 @@ function subscribe(callback: () => void) {
   };
 }
 
+export function transactionTime(t: TransactionRecord) {
+ const [date,time] = t.timestamp.split(" • ");
+ return Date.parse(date+" "+(time||"12:00 AM")+" GMT+0530");
+}
+const maintenance: TransactionRecord[]=evidence.flatMap(r=>{
+ const user=accounts.find(a=>a.id===r.account);
+ if(!r.payment||!user) return [];
+ const {received,billed,date}=r.payment;
+ return [{txnId:r.id,utr:r.refs?.[0]||"",userName:user.name,userId:user.id,userRole:user.role,type:"Maintenance payment",amount:"₹"+received.toLocaleString("en-IN"),status:received>=billed?"Successful":received?"Partially paid":"Pending",creditsStatus:"N/A",creditsAmount:0,creditsAwarded:false,paymentMethod:"Receipt",gateway:"Sample ledger",timestamp:new Date(date).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}),notes:r.title}];
+});
+const serverTransactions = () => INITIAL_TRANSACTIONS;
 export function useTransactions(): TransactionRecord[] {
-  return useSyncExternalStore(
+  const { restorations, version } = useDesk();
+  const rows = useSyncExternalStore(
     subscribe,
     readStorage,
-    () => INITIAL_TRANSACTIONS,
+    serverTransactions,
   );
+  return useMemo(() => {
+    // Recoverable grants always come from the same fixture as the server.
+    const grants = INITIAL_TRANSACTIONS.filter(canRestore);
+    const ledger = version === -1 ? [...previewPayments, ...rows] : [...rows];
+    for (const grant of grants) {
+      const index = ledger.findIndex((row) => row.txnId === grant.txnId);
+      const restoration = restorations?.find(
+        (r) => r.txnId === grant.txnId && r.account === grant.userId,
+      );
+      ledger[index < 0 ? ledger.length : index] = restoration
+        ? {
+            ...grant,
+            restoration,
+            creditsStatus: "Credited",
+            creditsAwarded: true,
+            grantReview: undefined,
+            creditedAt: new Date(restoration.at).toLocaleString("en-IN", {
+              timeZone: "Asia/Kolkata",
+            }),
+            grantChecked: restoration.at,
+          }
+        : grant;
+    }
+    return [...ledger,...maintenance].sort((a,b)=>transactionTime(b)-transactionTime(a));
+  }, [rows, restorations, version]);
 }
 
 export function getStatusBadgeVariant(status: TransactionStatus): BadgeVariant {
   switch (status) {
     case "Successful":
       return "success";
+    case "Partially paid":
     case "Pending":
       return "pending";
     case "Failed":
@@ -114,13 +157,15 @@ export function getCreditsBadgeVariant(status: CreditsStatus): BadgeVariant {
   }
 }
 
-import type { TicketItem } from "./ticketsStore";
-import { evidence } from "./accounts";
+import { accounts, evidence } from "./accounts";
+export function useAccountRecords() {
+  return useDesk().version === -1 ? [...evidence, ...previewRecords] : evidence;
+}
 export function linkedTickets(t: TransactionRecord, all: TicketItem[]) {
   const refs = [
     t.txnId,
     t.utr,
-    ...evidence
+    ...[...evidence, ...previewRecords]
       .filter((r) => r.account === t.userId && r.refs?.includes(t.txnId))
       .map((r) => r.id),
   ];
@@ -133,6 +178,7 @@ export function linkedTickets(t: TransactionRecord, all: TicketItem[]) {
   );
 }
 export function fulfillment(t: TransactionRecord, now: number) {
+  if (t.restoration) return "Restored";
   if (t.grantReview === "Failed grant") return t.grantReview;
   if (
     t.grantDue &&

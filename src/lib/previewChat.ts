@@ -1,20 +1,25 @@
+import { includePreviewHistory } from "./previewHistory";
+import { restoreGrant } from "./creditRestoration";
 import { accounts, reasons } from "./accounts";
-import { checkRef, referenceText, timeLabel, type Desk } from "./desk";
+import {
+  supportAdmin,
+  checkRef,
+  referenceText,
+  timeLabel,
+  type Desk,
+} from "./desk";
 import { topics, type Topic } from "./supportTopics";
 import type { ThreadMsg, TicketItem } from "./ticketsStore";
 
 const storageKey = "glc:preview-chats:v1";
 export const previewAgent = "Demo agent";
-export const previewAgents =
-  process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
-    ? [previewAgent, "Asha Rao", "Kiran Shah", "Meera Patel"]
-    : [previewAgent];
+export const previewAgents=[previewAgent,"Asha Rao","Kiran Shah","Meera Patel",supportAdmin];
 
 export function restorePreview(desk: Desk) {
   const stored = sessionStorage.getItem(storageKey);
   if (stored) {
-    const { chats, tickets } = JSON.parse(stored);
-    return {
+    const { chats, tickets, restorations = [] } = JSON.parse(stored);
+    return includePreviewHistory({
       ...desk,
       chats: (chats as Desk["chats"]).map((chat) => ({
         ...chat,
@@ -24,16 +29,20 @@ export function restorePreview(desk: Desk) {
           Date.now(),
       })),
       tickets,
-    };
+      restorations,
+    });
   }
-  return desk;
+  return includePreviewHistory(desk);
 }
 
 type Fields = {
+  account?: string;
+  caseId?:string;category?:string;
   text?: string;
   attachment?: ThreadMsg["attachment"];
   topic?: Topic;
   owner?: string;
+  previousOwner?: string;
   reference?: string;
   reason?: string;
   issue?: string;
@@ -50,9 +59,21 @@ export function previewAction(
   desk: Desk,
   action: string,
   id: string,
-  fields: Fields,
+  fields: Fields, legacy:TicketItem[]=[],
 ) {
   const next = structuredClone(desk);
+  if (action === "restoreCredits") {
+    if (
+      desk.version !== -1 ||
+      desk.agent ||
+      process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
+    )
+      throw Error("Executive preview required.");
+    // Legacy preview tickets live in the browser queue rather than the chat store.
+    const error = restoreGrant(next, id, fields, previewAgent,legacy);
+    if (error) throw Error(error);
+    return persistPreview(next);
+  }
   const chat = next.chats.find((c) => c.id === id);
   if (!chat?.sample || desk.version !== -1 || desk.agent)
     throw Error("Select a sample chat.");
@@ -86,8 +107,8 @@ export function previewAction(
     case "reply": {
       if (!text && !fields.attachment) throw Error("Enter a reply.");
       chat.owner ||= previewAgent;
-      chat.firstReply ??= now;
       chat.respondedBy ??= previewAgent;
+      chat.firstReply ??= now;
       if (ticket && fields.fulfill) {
         const last = ticket.commitments?.at(-1);
         if (last) last.done = now;
@@ -114,7 +135,7 @@ export function previewAction(
         !delay?.trim()
       )
         throw Error("Complete the issue, investigation and reason for delay.");
-      const error = checkRef(chat.account, chat.topic, reference);
+      const error = checkRef(chat.account, chat.topic, reference, true);
       if (error) throw Error(error);
       chat.owner = fields.owner || chat.owner || previewAgent;
       chat.reference = reference;
@@ -190,7 +211,18 @@ export function previewAction(
       });
       break;
     case "assign":
+      if (
+        fields.previousOwner !== undefined &&
+        fields.previousOwner !== chat.owner
+      )
+        throw Error("The chat owner changed. Review the assignment.");
+      (chat.transfers??=[]).push({from:chat.owner,to:fields.owner||"",at:now,reason:fields.reason});
       chat.owner = fields.owner || "";
+      ticket?.activityLog.unshift({
+        id: crypto.randomUUID(),
+        title: "Assigned",
+        meta: (chat.owner || "Unassigned") + " · " + timeLabel(now),
+      });
       break;
     case "topic":
       if (!fields.topic || ticket)
@@ -199,7 +231,7 @@ export function previewAction(
       chat.reference = "";
       break;
     case "attach": {
-      const error = checkRef(chat.account, chat.topic, reference);
+      const error = checkRef(chat.account, chat.topic, reference, true);
       if (error) throw Error(error);
       chat.reference = reference;
       break;
@@ -226,10 +258,18 @@ export function previewAction(
     ticket.updated = now;
     ticket.owner = chat.owner;
   }
+  return persistPreview(next);
+}
+
+function persistPreview(next: Desk) {
   try {
     sessionStorage.setItem(
       storageKey,
-      JSON.stringify({ chats: next.chats, tickets: next.tickets }),
+      JSON.stringify({
+        chats: next.chats,
+        tickets: next.tickets,
+        restorations: next.restorations,
+      }),
     );
   } catch {
     throw Error(

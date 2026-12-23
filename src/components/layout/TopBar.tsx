@@ -6,6 +6,7 @@ import gsap from "gsap";
 import { EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 import { Bell, Search } from "lucide-react";
 import { useDesk } from "@/lib/deskClient";
+import { signOut } from "./Session";
 import {
   previewMessage,
   waiting,
@@ -14,6 +15,7 @@ import {
   timeLabel,
 } from "@/lib/desk";
 import { accounts, evidence } from "@/lib/accounts";
+import { previewRecords } from "@/lib/previewHistory";
 import { useTickets } from "@/lib/ticketsStore";
 import { useTransactions } from "@/lib/transactionsStore";
 import { profile, useRecord, due, atRisk, useClock } from "@/lib/workspace";
@@ -29,12 +31,21 @@ export function TopBar({
     txns = useTransactions(),
     now = useClock();
   const [user] = useRecord("profile", profile);
-  const identity = desk.agent || (desk.version === -1 ? user.name : "Account");
+  const identity = desk.agent || (desk.version === -1 ? (process.env.NEXT_PUBLIC_GLC_ADMIN==="1"?"Demo admin":"Demo agent") : "Account");
   const [read, mark] = useRecord<string[]>("read:" + desk.agent, []);
   const [q, set] = useState(""),
     [open, show] = useState("");
   const input = useRef<HTMLInputElement>(null),
-    bar = useRef<HTMLDivElement>(null);
+    bar = useRef<HTMLDivElement>(null),
+    accountBtn = useRef<HTMLButtonElement>(null),
+    accountMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open !== "account") return;
+    const frame = requestAnimationFrame(() =>
+      accountMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
   useEffect(() => {
     if (!open || !bar.current || prefersReducedMotion()) return;
     const pop = bar.current.querySelector<HTMLElement>(".pop");
@@ -59,8 +70,10 @@ export function TopBar({
     function keys(e: KeyboardEvent) {
       if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape") {
+        const wasAccount = accountMenu.current?.contains(document.activeElement);
         input.current?.blur();
         show("");
+        if (wasAccount) accountBtn.current?.focus();
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -108,7 +121,10 @@ export function TopBar({
           "/transactions/" + t.txnId,
           ["Payment", t.txnId, t.utr, t.userName].join(" · "),
         ]),
-        ...evidence.map((r) => [
+        ...(desk.version === -1
+          ? [...evidence, ...previewRecords]
+          : evidence
+        ).map((r) => [
           "/investors?id=" + r.account,
           ["Evidence", r.id, r.title, ...(r.refs || [])].join(" · "),
         ]),
@@ -159,13 +175,20 @@ export function TopBar({
   const alerts = [
     ...desk.chats.flatMap((c) =>
       (c.transfers || [])
-        .filter((x) => x.from === desk.agent)
+        .filter(
+          (x) =>
+            !!desk.agent &&
+            (x.from === desk.agent || (desk.lead && x.to === desk.agent)),
+        )
         .map((x) => ({
           key: c.id + x.at,
           url: "/conversations?id=" + c.id,
           id: "Transfer",
           submitter: c.account,
-          status: x.to || "Unassigned",
+          status:
+            x.to === desk.agent
+              ? "Assigned to you · From " + (x.from || "Unassigned")
+              : x.to || "Unassigned",
           issue: timeLabel(x.at),
         })),
     ),
@@ -217,7 +240,7 @@ export function TopBar({
   return (
     <>
       <header className="dashboard-topbar">
-        <h1 className={title === "Dashboard" ? "sr-only" : ""}>
+        <h1 className={title === "Dashboard" ? "hidden" : ""}>
           {compactTitle ? (
             <>
               <span className="hidden md:inline">{title}</span>
@@ -270,7 +293,7 @@ export function TopBar({
                 set(e.target.value);
                 show("search");
               }}
-              className="control !rounded-full !pl-9 md:!pr-10"
+              className="control control-pill-search"
               placeholder="Search…"
               title="Search tickets, users, payments and pages"
             />
@@ -399,27 +422,102 @@ export function TopBar({
               )}
             </div>
           )}
-          <Link
-            href="/admin"
-            title="Account settings"
-            className="topbar-profile row !flex-nowrap rounded-full border border-slate-200 px-2 hover:bg-[#F6F9FC]"
-          >
-            <b
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-700 text-xs text-white"
+          <div className="relative">
+            <button
+              ref={accountBtn}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={open === "account"}
+              onClick={() => show(open === "account" ? "" : "account")}
+              className="topbar-profile row row-nowrap rounded-full border border-slate-200 px-2 hover:bg-[#F6F9FC]"
             >
-              {identity
-                .split(" ")
-                .map((w) => w[0])
-                .join("")
-                .slice(0, 2)}
-            </b>
-            <span className="truncate max-md:sr-only">
-              {identity}
-              {desk.team && " · " + desk.team}
-              <span className="sr-only"> · Account settings</span>
-            </span>
-          </Link>
+              <b
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-700 text-xs text-white"
+              >
+                {identity
+                  .split(" ")
+                  .map((w) => w[0])
+                  .join("")
+                  .slice(0, 2)}
+              </b>
+              <span className="truncate text-left max-md:sr-only">
+                {identity}
+                <small className="block">
+                  {isAdmin
+                    ? "Support admin"
+                    : desk.lead
+                      ? "Support lead"
+                      : "Support executive"}
+                  {desk.team && " · " + desk.team}
+                </small>
+              </span>
+            </button>
+            {open === "account" && (
+              <div
+                ref={accountMenu}
+                className="pop right-0 min-w-[210px]"
+                role="menu"
+                aria-label="Account menu"
+                onKeyDown={(e) => {
+                  const items = Array.from(
+                    e.currentTarget.querySelectorAll<HTMLElement>(
+                      '[role="menuitem"]',
+                    ),
+                  );
+                  if (!items.length) return;
+                  const i = items.indexOf(
+                    document.activeElement as HTMLElement,
+                  );
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    items[(i + 1) % items.length].focus();
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    items[i <= 0 ? items.length - 1 : i - 1].focus();
+                  } else if (e.key === "Home") {
+                    e.preventDefault();
+                    items[0].focus();
+                  } else if (e.key === "End") {
+                    e.preventDefault();
+                    items.at(-1)?.focus();
+                  }
+                }}
+              >
+                <div className="border-b border-[#EAEEF3] px-3 pb-2 pt-1">
+                  <strong className="block text-sm text-[#0f2a3f]">
+                    {identity}
+                  </strong>
+                  <small className="text-[#5c7488]">
+                    {isAdmin
+                      ? "Support admin"
+                      : desk.lead
+                        ? "Support lead"
+                        : "Support executive"}
+                    {desk.team && " · " + desk.team}
+                  </small>
+                </div>
+                <Link
+                  role="menuitem"
+                  href="/admin"
+                  onClick={() => show("")}
+                >
+                  {isAdmin ? "Team & access" : "Account settings"}
+                </Link>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="block w-full rounded-[10px] px-[10px] py-[10px] text-left text-sm text-[#b42318] hover:bg-[#fceded]"
+                  onClick={() => {
+                    show("");
+                    void signOut();
+                  }}
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
       {desk.error && (

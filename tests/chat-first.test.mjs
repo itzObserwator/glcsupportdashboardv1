@@ -53,6 +53,42 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
   );
   await agent({ action: "login", name: "Second", password }, 200, "session");
   const { token } = await lead({ action: "invite", id: "GLC-USR-1092" });
+  const restore = {
+    action: "restoreCredits",
+    id: "TXN-904821",
+    account: "GLC-USR-1092",
+    reason: "Wallet sync timed out",
+  };
+  await customer(restore, 403);
+  await customer({ ...restore, token }, 403);
+  await agent({ ...restore, account: "GLC-AGT-512" }, 400);
+  await agent({ ...restore, reason: " " }, 400);
+  await agent({ ...restore, amount: 500 }, 400);
+  for (const [id, account] of [
+    ["TXN-904810", "GLC-AGT-512"],
+    ["TXN-904798", "GLC-USR-3104"],
+    ["TXN-904785", "GLC-USR-4019"],
+  ]) {
+    await agent({ ...restore, id, account }, 400);
+  }
+  const { restorations } = await agent(restore);
+  assert.equal(restorations[0].actor, "Second");
+  assert.equal(restorations[0].credits, 50);
+  await lead(restore, 409);
+  const reward = await agent({
+    ...restore,
+    id: "TXN-904808",
+    account: "GLC-AGT-512",
+  });
+  assert.deepEqual(
+    reward.restorations.map((r) => r.credits),
+    [50, 250],
+  );
+  assert.equal(reward.restorations[0].reference, restorations[0].reference);
+  assert.equal(
+    (await customer({ action: "list", token })).restorations,
+    undefined,
+  );
   const start = async (text) =>
     (await customer({ action: "start", token, text })).chats[0].id;
   const id = await start("Plan access");
@@ -67,15 +103,17 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
     reference: "SUB-1092",
   };
   await customer({ ...raise, token }, 403);
+  const assignedChat = await agent({
+    action: "assign",
+    id,
+    owner: "Support lead",
+    previousOwner: "",
+  });
+  assert.equal(assignedChat.chats[0].owner, "Support lead");
+  assert.equal(assignedChat.chats[0].transfers.at(-1).to, "Support lead");
   await lead({ action: "topic", id, topic: "subscription" });
   await lead(raise, 400);
   await lead({ action: "reply", id, text: "a".repeat(4001) }, 400);
-  await lead({
-    action: "assign",
-    id,
-    previousOwner: "",
-    owner: "Support lead",
-  });
   await agent(
     { action: "assign", id, previousOwner: "", owner: "Second" },
     409,
@@ -404,12 +442,28 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
   const claimed = await agent({ action: "reply", id: newId, text: "Checking" });
   assert.equal(claimed.tickets[0].owner, "Second");
   assert.equal(claimed.chats.find((c) => c.id === newId).owner, "Second");
-  await agent({
+  const transferred = await agent({
     action: "assign",
     id: newId,
     owner: "Support lead",
     previousOwner: "Second",
   });
+  const transferredTicket = transferred.tickets.find((t) => t.chatId === newId);
+  assert.equal(transferredTicket.owner, "Support lead");
+  assert.equal(transferredTicket.id, claimed.tickets[0].id);
+  assert.equal(
+    transferred.chats.find((c) => c.id === newId).owner,
+    "Support lead",
+  );
+  await agent(
+    {
+      action: "assign",
+      id: newId,
+      owner: "Support lead",
+      previousOwner: "Second",
+    },
+    409,
+  );
   const replace = reopened.invitations["GLC-USR-1092"];
   await lead({ action: "invite", id: "GLC-USR-1092" }, 409);
   await lead({ action: "revoke", id: "GLC-USR-1092", replace });

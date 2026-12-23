@@ -1,6 +1,7 @@
 "use client";
 
 import { showToast } from "@/components/ui/Toast";
+import {previewOwner,publishOwner} from "./previewOwners";
 import { previewAgents } from "./previewChat";
 import { useDesk } from "./deskClient";
 import { topics, type Topic } from "./supportTopics";
@@ -461,10 +462,9 @@ export const INITIAL_TICKETS: TicketItem[] = [
   },
 ];
 
-// Distribute only the admin preview fixtures. Saved ownership always takes precedence.
+// Use the same initial owners on both preview ports. Saved ownership always takes precedence.
 const initialQueue =
-  process.env.NEXT_PUBLIC_GLC_ADMIN === "1"
-    ? INITIAL_TICKETS.map((ticket, index) => ({
+  INITIAL_TICKETS.map((ticket, index) => ({
         ...ticket,
         owner:
           [
@@ -474,13 +474,12 @@ const initialQueue =
             previewAgents[3],
             "",
           ][index] || "",
-      }))
-    : INITIAL_TICKETS;
+      }));
 
 let cachedRaw: string | null = null;
 let cachedTickets: TicketItem[] = INITIAL_TICKETS;
 
-function readTickets(): TicketItem[] {
+export function readTickets(): TicketItem[] {
   if (typeof window === "undefined") return initialQueue;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -520,14 +519,15 @@ function subscribe(callback: () => void) {
   };
 }
 
+const serverInitialQueue = () => initialQueue;
 export function useTickets(): TicketItem[] {
   const local = useSyncExternalStore(
     subscribe,
     readTickets,
-    () => initialQueue,
+    serverInitialQueue,
   );
   const { tickets, version } = useDesk();
-  return version === -1 ? [...tickets, ...local] : tickets;
+  return version === -1 ? [...tickets, ...local.map(t=>({...t,owner:previewOwner(t.id)??t.owner}))] : tickets;
 }
 
 export function updateTicket(
@@ -535,8 +535,12 @@ export function updateTicket(
   updater: (t: TicketItem) => TicketItem,
 ) {
   const current = readTickets();
-  const next = current.map((t) =>
-    t.id === ticketId ? { ...updater(t), updated: Date.now() } : t,
-  );
-  return writeTickets(next);
+  const previous=current.find(t=>t.id===ticketId);
+  if(!previous)return false;
+  const owner=previewOwner(ticketId)??previous.owner;
+  const updated={...updater({...previous,owner}),updated:Date.now()};
+  const next=current.map(t=>t.id===ticketId?updated:t);
+  if(!writeTickets(next))return false;
+  if(owner!==updated.owner){publishOwner(ticketId,updated.owner||""); window.dispatchEvent(new Event(CHANGE_EVENT))}
+  return true;
 }

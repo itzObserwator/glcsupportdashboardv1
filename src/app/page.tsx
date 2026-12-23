@@ -7,13 +7,13 @@ import {
   due,
   opened,
   useClock,
-  openSince,
-  overSevenDays,
+
 } from "@/lib/workspace";
 import { useDesk } from "@/lib/deskClient";
 import {
   demoNow,
   demoTickets,
+  demoWaitingTrend,
   type DashboardTicket,
 } from "@/lib/dashboardDemo";
 import { useEffect, useRef, useState } from "react";
@@ -25,14 +25,14 @@ import {
   animateStagger,
   prefersReducedMotion,
 } from "@/lib/motion";
-import { Ticket, Clock, Hourglass } from "lucide-react";
+import { Ticket, Clock, MessageSquare } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import { SupportAdmin } from "@/components/admin/SupportAdmin";
 import { AppShell } from "@/components/layout/AppShell";
 import { MetricValues } from "@/components/MetricValues";
 import { ChartMark } from "@/components/ChartMark";
 import { TopBar } from "@/components/layout/TopBar";
-import { ChatMetrics } from "@/components/tickets/ChatMetrics";
+import { waiting } from "@/lib/desk";
 import { stamp } from "@/lib/workspace";
 
 import {
@@ -69,7 +69,7 @@ const HEAT_COLORS = [
 ];
 const userTypes = [
   {
-    name: "Investor App",
+    name: "User App",
     origin: "user",
     role: "User",
     color: "#2780c4",
@@ -158,19 +158,29 @@ export default function DashboardPage() {
 }
 
 function ExecutiveDashboard() {
-  const workspace = useTickets(),
+  const allTickets = useTickets(),
     desk = useDesk(),
     clock = useClock();
   const sample = desk.version === -1;
-  const now = workspace.reduce(
-    (at, t) => Math.max(at, t.opened || 0, t.updated || 0, t.closedAt || 0),
-    clock,
-  );
-  const tickets: DashboardTicket[] = workspace.map((t) => ({
-    ...t,
-    opened: opened(t),
-    deadline: due(t),
-  }));
+  const [mine, setMine] = useState(false);
+  const actor = desk.agent || "Demo agent";
+  const now = sample
+    ? demoNow
+    : allTickets.reduce(
+        (at, t) => Math.max(at, t.opened || 0, t.updated || 0, t.closedAt || 0),
+        clock,
+      );
+  const sourceTickets: DashboardTicket[] = sample
+    ? demoTickets
+    : allTickets.map((t) => ({
+        ...t,
+        opened: opened(t),
+        deadline: due(t),
+      }));
+  const tickets = mine
+    ? sourceTickets.filter((t) => t.owner === actor)
+    : sourceTickets;
+  const chats = desk.chats.filter((c) => !mine || c.owner === actor);
   const openAt = (t: DashboardTicket, d: number) =>
     t.opened <= d &&
     (t.closures ?? (t.closedAt ? [t.closedAt] : [])).filter((at) => at <= d)
@@ -178,40 +188,59 @@ function ExecutiveDashboard() {
   const [heatIndex, focusCell] = useState(0);
   const live = tickets.filter((t) => t.stage !== "closed");
   const closed = tickets.flatMap(closureEvents).filter((x) => !x.rejected);
-  const sampleClosures =
-    sample && !closed.length
-      ? demoTickets.flatMap(closureEvents).filter((x) => !x.rejected)
-      : closed;
+  const sampleClosures = closed;
   const avg =
     sampleClosures.reduce((n, t) => n + t.hours, 0) /
     (sampleClosures.length || 1);
   const day = 86400000;
-  const days = Array.from({ length: 7 }, (_, i) => now - (6 - i) * day);
-  const resolutionDays =
-    sample && !closed.length
-      ? Array.from({ length: 7 }, (_, i) => demoNow - (6 - i) * day)
-      : days;
+  const days = sample
+    ? demoWaitingTrend.map((d) => d.at)
+    : Array.from({ length: 7 }, (_, i) => now - (6 - i) * day);
+  const resolutionDays = days;
   const snapshots = days.map((at) =>
     at === now ? live : tickets.filter((t) => openAt(t, at)),
   );
-  const backlog = snapshots.map(
-    (items, i) =>
-      items.filter((t) => overSevenDays(openSince(t, days[i]), days[i])).length,
-  );
-  const aged = backlog.at(-1)!;
-  const usingSampleAvg = sample && !closed.length;
+  const pending = chats.filter(waiting);
+  const waitingBars = sample
+    ? demoWaitingTrend.map((d) => (mine ? d.mine : d.all))
+    : days.map(
+        (at) =>
+          chats.filter(
+            (c) =>
+              c.opened <= at &&
+              (!c.closed || c.closed > at) &&
+              waiting({
+                ...c,
+                messages: c.messages.filter((m) => (m.at ?? c.opened) <= at),
+              }),
+          ).length,
+      );
+  const waitingCount = sample
+    ? waitingBars.at(-1) ?? 0
+    : pending.length;
+  const waitingUnassigned = sample
+    ? mine
+      ? 0
+      : demoWaitingTrend.at(-1)?.unassigned ?? 0
+    : pending.filter((c) => !c.owner).length;
+  const sampleNote = sample
+    ? "Illustrative sample dataset (separate from the local queue)."
+    : undefined;
   const KPIS = [
     {
       label: "Open Tickets",
       period: "Current",
-      scopeLabel: sample ? "Local queue" : "",
-      note: sample
-        ? "Matches the " + live.length + " open tickets in /tickets."
-        : undefined,
+      scopeLabel: "",
+      note: sampleNote,
       icon: Ticket,
       value: live.length,
-      href: live.length ? "/tickets" : undefined,
-      trend: sample ? "Local queue" : "Queue",
+      href:
+        !sample && live.length
+          ? mine
+            ? "/tickets?owner=" + encodeURIComponent(actor)
+            : "/tickets"
+          : undefined,
+      trend: live.filter((t) => t.deadline < now).length + " overdue",
       caption: "Open",
       unit: " open",
       decimals: 0,
@@ -220,19 +249,13 @@ function ExecutiveDashboard() {
     {
       label: "Avg. Resolution Time",
       period: "All time",
-      scopeLabel: usingSampleAvg ? "Illustrative sample" : "",
-      note: usingSampleAvg
-        ? "Computed from the illustrative sample dataset (" +
-          sampleClosures.length.toLocaleString("en-IN") +
-          " closures), separate from the " +
-          workspace.length +
-          " local tickets in /tickets."
-        : undefined,
+      scopeLabel: "",
+      note: sampleNote,
       icon: Clock,
-      value: sampleClosures.length ? avg.toFixed(1) + " h" : "—",
-      href: closed.length ? "/reports?events=resolved" : undefined,
+      value: sampleClosures.length ? durationLabel(avg) : "—",
+      href: !sample && closed.length ? "/reports?events=resolved" : undefined,
       trend: sampleClosures.length.toLocaleString("en-IN") + " solved",
-      caption: usingSampleAvg ? "Sample mean hours" : "Mean hours",
+      caption: "Mean hours",
       unit: " h",
       decimals: 1,
       barDays: resolutionDays,
@@ -246,24 +269,23 @@ function ExecutiveDashboard() {
       }),
     },
     {
-      label: "Open over 7 days",
+      label: "Chats needing reply",
       period: "Current",
-      scopeLabel: sample ? "Local queue" : "",
+      scopeLabel: "",
       note: sample
-        ? "Matches the local queue in /tickets (separate from illustrative charts)."
+        ? "Illustrative 7-day waiting-chat counts (preview mode)."
+        : "Waiting chats by day, grouped by current owner.",
+      icon: MessageSquare,
+      value: waitingCount,
+      href: !sample
+        ? "/conversations?queue=Needs%20reply" +
+          (mine ? "&owner=" + encodeURIComponent(actor) : "")
         : undefined,
-      icon: Hourglass,
-      value: aged,
-      href: aged
-        ? "/tickets?view=Over%207%20days&order=Oldest%20first"
-        : undefined,
-      trend: live.length
-        ? "of " + live.length.toLocaleString("en-IN") + " open"
-        : "No open tickets",
-      caption: "Ticket count",
-      unit: " open over 7 days",
+      trend: waitingUnassigned + " unassigned",
+      caption: "Waiting chats",
+      unit: " waiting",
       decimals: 0,
-      bars: backlog,
+      bars: waitingBars,
     },
   ];
   const [activeBin, setActiveBin] = useState<number | null>(null);
@@ -275,6 +297,29 @@ function ExecutiveDashboard() {
   const tooltipRef = useRef<HTMLDivElement>(null);
   const ready = !!desk.version && !!clock;
   const rangeKey = `${sample}:${period}:${custom?.from || ""}:${custom?.to || ""}`;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!ready || !root || prefersReducedMotion()) return;
+    root.querySelectorAll<HTMLElement>("[data-kpi-num]").forEach((el) => {
+      const val = Number(el.dataset.kpiNum);
+      const decimals = Number(el.dataset.kpiDecimals || 0);
+      const suffix = el.dataset.kpiSuffix || "";
+      animateNumber(el, val, { decimals, suffix, duration: 0.45 });
+    });
+    root.querySelectorAll<HTMLElement>("[data-kpi-minutes]").forEach((el) => {
+      const target = Number(el.dataset.kpiMinutes);
+      if (!Number.isFinite(target)) return;
+      const obj = { value: 0 };
+      gsap.to(obj, {
+        value: target,
+        duration: 0.5,
+        ease: EASE_OUT,
+        onUpdate: () => {
+          el.textContent = durationLabel(obj.value / 60);
+        },
+      });
+    });
+  }, [ready, mine]);
   useEffect(() => {
     const root = rootRef.current;
     if (!ready || !root || prefersReducedMotion()) return;
@@ -297,14 +342,6 @@ function ExecutiveDashboard() {
         delay: 0.22,
       });
       animateBarsY(root, ".kpi-sparkline span", 0.18);
-      root
-        .querySelectorAll<HTMLElement>("[data-kpi-num]")
-        .forEach((el) => {
-          const val = Number(el.dataset.kpiNum);
-          const decimals = Number(el.dataset.kpiDecimals || 0);
-          const suffix = el.dataset.kpiSuffix || "";
-          animateNumber(el, val, { decimals, suffix, duration: 0.72 });
-        });
     }, root);
     const cards = Array.from(
       root.querySelectorAll<HTMLElement>(".kpi-card"),
@@ -433,11 +470,9 @@ function ExecutiveDashboard() {
         </div>
       </AppShell>
     );
-  const chartTickets = sample ? demoTickets : tickets;
-  const chartClosures = sample
-    ? demoTickets.flatMap(closureEvents).filter((x) => !x.rejected)
-    : closed;
-  const windowRange = chartRange(sample ? demoNow : now, period, custom);
+  const chartTickets=tickets;
+  const chartClosures=closed;
+  const windowRange=chartRange(now,period,custom);
   const { start, until, indexOf, bins } = windowRange;
   const indices = bins.map((_, i) => i);
   const periodTickets = chartTickets.filter(
@@ -521,7 +556,8 @@ function ExecutiveDashboard() {
     <AppShell>
       <TopBar />
       <div className="dashboard-content" ref={rootRef} data-gsap-root="">
-        {!sample && <ChatMetrics />}
+        <div className="row between mb-5"><div><h1 className="text-xl font-semibold">Support overview</h1><small>{sample ? "Sample preview · Illustrative dataset" : "Shared workspace"} · Current ownership</small></div>
+        <div className="row">{["All cases","My workload"].map((label,i)=><button key={label} aria-pressed={mine===!!i} className={mine===!!i?"primary":"secondary"} onClick={()=>setMine(!!i)}>{label}</button>)}</div></div>
         <section
           className="dashboard-kpis"
           aria-label="Key performance indicators"
@@ -530,7 +566,7 @@ function ExecutiveDashboard() {
             const kpiDays = kpi.barDays ?? days;
             const hasBars =
               kpi.bars.some((v) => v >= 0) &&
-              (tickets.length > 0 || (i === 1 && sampleClosures.length > 0));
+              (tickets.length > 0 || (i === 2 && chats.length > 0));
             return (
               <MetricValues
                 key={kpi.label}
@@ -540,7 +576,11 @@ function ExecutiveDashboard() {
                   hasBars
                     ? kpi.bars.map((v, j) => [
                         stamp(kpiDays[j]),
-                        v < 0 ? "No data" : v.toFixed(kpi.decimals) + kpi.unit,
+                        v < 0
+                          ? "No data"
+                          : i === 1
+                            ? durationLabel(v)
+                            : v.toFixed(kpi.decimals) + kpi.unit,
                       ])
                     : []
                 }
@@ -562,9 +602,11 @@ function ExecutiveDashboard() {
                         data-kpi-num={
                           typeof kpi.value === "number"
                             ? kpi.value
-                            : sampleClosures.length
-                              ? avg.toFixed(1)
-                              : undefined
+                            : undefined}
+                        data-kpi-minutes={
+                          i === 1 && sampleClosures.length
+                            ? Math.round(avg * 60)
+                            : undefined
                         }
                         data-kpi-decimals={kpi.decimals}
                         data-kpi-suffix={
@@ -602,7 +644,9 @@ function ExecutiveDashboard() {
                               " · " +
                               (height < 0
                                 ? "No data"
-                                : height.toFixed(kpi.decimals) + kpi.unit)
+                                : i === 1
+                                  ? durationLabel(height)
+                                  : height.toFixed(kpi.decimals) + kpi.unit)
                             }
                             style={{
                               background: height < 0 ? "#e2e8f0" : undefined,
@@ -634,17 +678,11 @@ function ExecutiveDashboard() {
         </section>
 
         <p className="mt-4 text-xs text-slate-600">
-          Ticket age starts when a ticket opens or reopens. Each bar shows the
-          count or average for that day.
+          Cards show the current queue and all-time resolution average. Bars cover the last seven days.
         </p>
         <div className="row between mt-4 text-sm text-slate-600">
           <span aria-live="polite">
-            {sample
-              ? "Illustrative charts · Separate from the " +
-                workspace.length +
-                " local queue tickets"
-              : "Charts"}{" "}
-            · {windowRange.label} IST · {windowRange.grouping}
+            Chart period             · {windowRange.label} IST · {windowRange.grouping}
           </span>
           <div className="row">
             {period === "Custom range" && !editing && (
@@ -936,7 +974,7 @@ function ExecutiveDashboard() {
                 {distribution.map((channel) => (
                   <li key={channel.name}>
                     <i style={{ background: channel.color }} />
-                    {sample || !channel.count ? (
+                    {sample || mine || !channel.count ? (
                       <span>
                         {channel.name} · {channel.count}
                       </span>
@@ -1134,7 +1172,8 @@ function ExecutiveDashboard() {
                 <span>{Math.max(0, ...HEATMAP.flat())}</span>
               </div>
             </div>
-            <div className="heatmap-scroll">
+            <small className="md:hidden">Scroll horizontally for later hours →</small>
+            <div className="heatmap-scroll" tabIndex={0} aria-label="Hourly volume">
               <div className="heatmap-grid">
                 {DAYS.map((day, d) => (
                   <div className="heatmap-row" key={day}>
@@ -1186,8 +1225,15 @@ function ExecutiveDashboard() {
                 <>
                   {range} · {DAYS[dayIndex]} at {HOURS[hourIndex]} IST ·{" "}
                   {HEATMAP[dayIndex][hourIndex]} opened
-                  {!sample &&
-                    slots[heatSelection].map((id) => (
+                  {slots[heatSelection].map((id) =>
+                    sample ? (
+                      <span
+                        className="ml-2 text-xs text-[#5c7488]"
+                        key={id}
+                      >
+                        {id}
+                      </span>
+                    ) : (
                       <Link
                         className="text-link ml-2"
                         key={id}
@@ -1195,7 +1241,8 @@ function ExecutiveDashboard() {
                       >
                         {id}
                       </Link>
-                    ))}
+                    ),
+                  )}
                 </>
               )}
             </div>
@@ -1247,7 +1294,7 @@ function ExecutiveDashboard() {
                   <div
                     className={
                       "solved-columns " +
-                      (bins.length > 4 ? "dense-columns" : "")
+                      (bins.length > 7 ? "dense-columns" : "")
                     }
                   >
                     {resolvedCounts.map((value, i) => (

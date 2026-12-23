@@ -1,4 +1,5 @@
 "use client";
+import {previewOwner,publishOwner} from "./previewOwners";
 import { useSyncExternalStore } from "react";
 import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { due, stamp } from "./workspace";
@@ -28,6 +29,7 @@ async function request(body?: object) {
       result.error !== data.error ||
       (result.version !== -1 &&
         (JSON.stringify(result.agents) !== JSON.stringify(data.agents) ||
+          JSON.stringify(result.roster) !== JSON.stringify(data.roster) ||
           JSON.stringify(result.receivingTeams) !==
             JSON.stringify(data.receivingTeams)))
     ) {
@@ -35,12 +37,24 @@ async function request(body?: object) {
         result.version === -1
           ? restorePreview({ ...result, agents: previewAgents })
           : result;
+      syncPreview();
       listeners.forEach((f) => f());
     }
   }
   return result as Desk;
 }
+function syncPreview(){
+  if(data.version!==-1)return;
+  const chats=data.chats.map(c=>({...c,owner:previewOwner(c.id)??c.owner}));
+  const tickets=data.tickets.map(t=>({...t,owner:chats.find(c=>c.id===t.chatId)?.owner??t.owner}));
+  const signature=document.cookie.split("; ").filter(x=>x.startsWith("glc-demo-owner-")).sort().join(";");
+  if(signature!==ownerSignature||chats.some((c,i)=>c.owner!==data.chats[i].owner)){
+    ownerSignature=signature;data={...data,chats,tickets};listeners.forEach(f=>f());
+  }
+}
+let ownerSignature="";
 function refresh() {
+  syncPreview();
   if (!document.hidden)
     void request().catch(() => {
       data = { ...data, error: "Connection interrupted. Retrying…" };
@@ -61,6 +75,14 @@ function subscribe(cb: () => void) {
       document.removeEventListener("visibilitychange", refresh);
     }
   };
+}
+export async function refreshDesk() {
+  try {
+    await request();
+  } catch {
+    data = { ...data, error: "Connection interrupted. Retrying…" };
+    listeners.forEach((f) => f());
+  }
 }
 export function useDesk() {
   return useSyncExternalStore(subscribe, () => data, server);
@@ -131,7 +153,12 @@ export async function act(action: string, id: string, fields: object = {}) {
   )
     throw Error("Handoff unchanged.");
   if (data.version === -1) {
-    data = previewAction(data, action, id, fields);
+    const legacy=action==="restoreCredits"?(await import("./ticketsStore")).readTickets():[];
+    syncPreview();
+    const previous=data.chats.find(c=>c.id===id)?.owner;
+    data = previewAction(data, action, id, fields,legacy);
+    const updated=data.chats.find(c=>c.id===id)?.owner;
+    if(updated!==undefined&&updated!==previous)publishOwner(id,updated);
     listeners.forEach((f) => f());
     return data;
   }

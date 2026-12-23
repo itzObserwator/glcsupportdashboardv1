@@ -1,7 +1,11 @@
 import type { ThreadMsg, TicketItem } from "./ticketsStore";
 import { topics, type Topic } from "./supportTopics";
 import { evidence } from "./accounts";
+import { previewPayments, previewRecords } from "./previewHistory";
 import { INITIAL_TRANSACTIONS } from "./ledger";
+
+// Both dashboards use the existing lead identity for admin ownership.
+export const supportAdmin = "Support lead";
 
 export type Chat = {
   id: string;
@@ -26,7 +30,7 @@ export type Chat = {
   prior?: string;
   respondedBy?: string;
   resolvedBy?: string;
-  transfers?: { from: string; to: string; at: number }[];
+  transfers?: { reason?:string; from: string; to: string; at: number }[];
   rating?: number;
 };
 export type Desk = {
@@ -37,8 +41,10 @@ export type Desk = {
   agent: string;
   team: string;
   agents: string[];
+  roster?: { name: string; team: string; disabled?: boolean }[];
   receivingTeams?: string[];
   lead: boolean;
+  restorations?: import("./creditRestoration").CreditRestoration[];
   version: number;
 };
 export const blank: Desk = {
@@ -104,14 +110,16 @@ export function age(ms: number) {
       ? Math.floor(m / 60) + "h " + (m % 60) + "m"
       : m + "m";
 }
-export function sameClaim(account: string, left?: string, right?: string) {
+export function sameClaim(account: string, left?: string, right?: string, preview = false) {
   if (!left?.trim() || !right?.trim()) return false;
   const ids = new Set([left.trim().toUpperCase()]);
+  const records = preview ? [...evidence, ...previewRecords] : evidence;
+  const txs = preview ? [...INITIAL_TRANSACTIONS, ...previewPayments] : INITIAL_TRANSACTIONS;
   const groups = [
-    ...evidence
+    ...records
       .filter((x) => x.account === account)
       .map((x) => [x.id, ...(x.refs || [])]),
-    ...INITIAL_TRANSACTIONS.filter((x) => x.userId === account).map((x) => [
+    ...txs.filter((x) => x.userId === account).map((x) => [
       x.txnId,
       x.utr,
     ]),
@@ -124,13 +132,13 @@ export function sameClaim(account: string, left?: string, right?: string) {
   } while (size !== ids.size);
   return ids.has(right.trim().toUpperCase());
 }
-export function checkRef(account: string, topic: Topic, raw: string) {
+export function checkRef(account: string, topic: Topic, raw: string, preview = false) {
   const key = raw.trim().toUpperCase();
   if (!key) return "";
-  const records = evidence.filter((r) =>
+  const records = (preview ? [...evidence,...previewRecords] : evidence).filter((r) =>
     [r.id, ...(r.refs || [])].includes(key),
   );
-  const tx = INITIAL_TRANSACTIONS.filter((t) => [t.txnId, t.utr].includes(key));
+  const tx = (preview ? [...INITIAL_TRANSACTIONS,...previewPayments] : INITIAL_TRANSACTIONS).filter((t) => [t.txnId, t.utr].includes(key));
   if (!tx.length && !records.length) return "Unknown reference";
   if (
     records.some((r) => r.account !== account) ||

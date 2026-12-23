@@ -6,7 +6,7 @@ import { waiting, age, waitingSince } from "@/lib/desk";
 import { useRecord, useClock, csv, download, stamp } from "@/lib/workspace";
 import { topics, topicKeys } from "@/lib/supportTopics";
 import type { Options } from "@/lib/reports";
-export function ChatMetrics({ options }: { options?: Options }) {
+export function ChatMetrics({ options,team=false }: { options?: Options;team?:boolean }) {
   const d = useDesk(),
     clock = useClock(),
     now = Math.max(
@@ -17,7 +17,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
   const cohort = d.chats.filter(
     (c) =>
       !options ||
-      (c.opened >= now - Number(options.days) * 86400000 &&
+      (c.opened >= (options.start??now - Number(options.days) * 86400000) && c.opened<=(options.end??now)&&
         (!options.area || c.topic === options.area) &&
         (!options.origin || options.origin === "Support chat")),
   );
@@ -127,7 +127,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
       ],
       [
         "Longest wait",
-        pending.length && d.agent
+        pending.length
           ? age(now - Math.min(...pending.map(waitingSince)))
           : "—",
         "/conversations?queue=Needs%20reply",
@@ -309,7 +309,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
     <section className={"stack " + (options ? "panel" : "chat-overview")}>
       <div className="row between">
         <h2 className="section-title">
-          Conversation overview{!options && " · All time"}
+          {team?"Team performance":"Conversation overview"}{!options && " · All time"}
         </h2>
         {d.version === -1 ? (
           <Link className="text-link" href="/admin">
@@ -405,30 +405,60 @@ export function ChatMetrics({ options }: { options?: Options }) {
         </label>
       )}
       {options ? (
-        <div className="chat-stats">
-          {metrics.map(([label, value]) => (
-            <details className="panel" key={label}>
-              <summary className="cursor-pointer">
-                {label}
-                <strong className="block">{value}</strong>
-                {(label === "Customer rating" || label === "First response") && (
-                  <small>Last {options.days} days</small>
-                )}
-                {label === "Time to closure" && (
-                  <small>
-                    {closedCycles.length} latest closed cycles from contact or
-                    reopening · includes rejections, excludes active chats
-                  </small>
-                )}
+        team ? null : (
+          <div className="stack gap-3">
+            <div className="chat-stats">
+              {metrics.slice(0, 5).map(([label, value]) => (
+                <details className="panel" key={label}>
+                  <summary className="cursor-pointer">
+                    {label}
+                    <strong className="block">{value}</strong>
+                    {(label === "Customer rating" ||
+                      label === "First response") && (
+                      <small>
+                        {options.days === "Custom"
+                          ? "Selected dates"
+                          : "Last " + options.days + " days"}
+                      </small>
+                    )}
+                  </summary>
+                  <div className="stack max-h-64 overflow-auto">
+                    {detail(String(label)).length
+                      ? detail(String(label))
+                      : "No matching records"}
+                  </div>
+                </details>
+              ))}
+            </div>
+            <details className="panel">
+              <summary className="cursor-pointer font-medium">
+                Secondary analytics ({metrics.length - 5})
               </summary>
-              <div className="stack max-h-64 overflow-auto">
-                {detail(String(label)).length
-                  ? detail(String(label))
-                  : "No matching records"}
+              <div className="chat-stats mt-3">
+                {metrics.slice(5).map(([label, value]) => (
+                  <details className="panel" key={label}>
+                    <summary className="cursor-pointer">
+                      {label}
+                      <strong className="block">{value}</strong>
+                      {label === "Time to closure" && (
+                        <small>
+                          {closedCycles.length} latest closed cycles from
+                          contact or reopening · includes rejections, excludes
+                          active chats
+                        </small>
+                      )}
+                    </summary>
+                    <div className="stack max-h-64 overflow-auto">
+                      {detail(String(label)).length
+                        ? detail(String(label))
+                        : "No matching records"}
+                    </div>
+                  </details>
+                ))}
               </div>
             </details>
-          ))}
-        </div>
+          </div>
+        )
       ) : (
         <>
           {["Current work", "Historical outcomes"].map((heading, i) => (
@@ -503,7 +533,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
             includes rejections and measures the latest closed cycle from
             contact or reopening.
           </small>
-          <h2>Agent workload</h2>
+          {team&&<><h2>Agent workload</h2>
           <small>
             Ownership is current. First replies and closures are credited to the
             agent who performed each action.
@@ -518,7 +548,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
               ]),
             ),
           )
-            .filter((x) => x && (!performer || performer === x))
+            .filter((x) => x && (!performer || performer === x) && (!options.owner||options.owner===x))
             .map((owner) => {
               const owned = chats.filter(
                   (c) => (c.owner || "Unassigned") === owner,
@@ -536,7 +566,7 @@ export function ChatMetrics({ options }: { options?: Options }) {
                 </div>
               );
             })}
-          <h2>Support areas</h2>
+          </>}<h2>Support areas</h2>
           {topicKeys.map((k) => {
             const group = chats.filter((c) => c.topic === k);
             if (!group.length) return null;
@@ -549,9 +579,9 @@ export function ChatMetrics({ options }: { options?: Options }) {
                   "&owner=" +
                   encodeURIComponent(options.owner) +
                   "&from=" +
-                  (now - Number(options.days) * 86400000) +
+                  (options.start??now - Number(options.days) * 86400000) +
                   "&to=" +
-                  now
+                  (options.end??now)
                 }
                 className="row between detail"
               >

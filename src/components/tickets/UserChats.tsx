@@ -41,7 +41,12 @@ export function UserChats({ account }: { account: string }) {
                 {topics[c.topic].label} · {stateOf(c, t)}
                 {waiting(c) && " · Needs reply"}
               </strong>
-              {c.outcome || previewMessage(c.messages.at(-1))}
+              <span>
+                {previewMessage(c.messages[0])}
+                {c.closed && c.outcome && c.outcome !== "Resolved"
+                  ? " — " + c.outcome
+                  : ""}
+              </span>
               <small>
                 {c.opened ? stamp(c.opened) : "Sample"} · {t?.id || "Chat only"}
               </small>

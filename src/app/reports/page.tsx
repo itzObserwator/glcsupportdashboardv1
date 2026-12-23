@@ -11,14 +11,17 @@ import { useTickets } from "@/lib/ticketsStore";
 import { useClock, useRecord, stamp, download } from "@/lib/workspace";
 import { topics, topicKeys } from "@/lib/supportTopics";
 import { ChatMetrics } from "@/components/tickets/ChatMetrics";
-import { report, type Schedule, type Job } from "@/lib/reports";
+import { report, type Job } from "@/lib/reports";
 export default function Reports() {
   const desk = useDesk(),
     scope = desk.agent || "preview";
   const all = useTickets(),
     clock = useClock(),
     now = Math.max(clock, ...all.map((t) => t.updated || t.opened || 0));
-  const events = useSearchParams().get("events");
+  const params=useSearchParams(), events=params.get("events");
+  const [section,showSection]=useState(params.get("section")==="team"?"Team":"Tickets");
+  const today=new Date(now+19800000).toISOString().slice(0,10);
+  const [startDate,changeStart]=useState(""),[endDate,changeEnd]=useState("");
   const history = events
     ? all
         .flatMap((t) =>
@@ -27,19 +30,26 @@ export default function Reports() {
         .filter((e) => events === "sla" || !e.rejected)
         .sort((a, b) => b.at - a.at)
     : [];
-  const [days, set] = useState("30"),
+  const [days, set] = useState("7"),
     [area, filter] = useState(""),
-    [owner, select] = useState(""),
+    [owner, select] = useState(params.get("owner")||""),
     [group, groupBy] = useState("Support area"),
     [origin, channel] = useState("");
   const [jobs, store] = useRecord<Job[]>("exports:" + scope, []);
   const [error, fail] = useState("");
-  const options = { days, group, owner, origin, area };
+  const custom=days==="Custom";
+  const start=custom?Date.parse((startDate||today)+"T00:00:00+05:30"):Math.floor((now+19800000)/86400000)*86400000-19800000-(Number(days)-1)*86400000;
+  const end=custom?Math.min(now,Date.parse((endDate||today)+"T23:59:59+05:30")):now;
+  const options = {
+    days,
+    group,
+    owner,
+    origin,
+    area,
+    start,
+    end: custom ? end : undefined,
+  };
   const { from, list, metrics, groups, cycles } = report(all, now, options);
-  const [schedule, scheduleReport] = useRecord<Schedule | null>(
-    "schedule:" + scope,
-    null,
-  );
   function generate(created: number) {
     const { job } = report(all, now, options);
     fail(
@@ -99,7 +109,7 @@ export default function Reports() {
                   origin,
                   owner,
                   from: String(from),
-                  to: String(now),
+                  to: String(end),
                   view: "All",
                 })
               }
@@ -114,12 +124,15 @@ export default function Reports() {
               value={days}
               onChange={(e) => set(e.target.value)}
             >
+              <option value="Custom">Custom range</option>
               {[7, 30, 90, 365].map((n) => (
                 <option key={n} value={n}>
                   Last {n} days
                 </option>
               ))}
             </select>
+            {custom&&<><label>From · IST<input className="control" type="date" max={endDate||today} value={startDate||today} onChange={e=>changeStart(e.target.value)}/></label>
+            <label>To · IST<input className="control" type="date" min={startDate} max={today} value={endDate||today} onChange={e=>changeEnd(e.target.value)}/></label>{start>end&&<span role="alert">Choose a valid date range.</span>}</>}
             <select
               className="control"
               aria-label="Support area"
@@ -162,9 +175,12 @@ export default function Reports() {
               ))}
             </select>
           </div>
+          <div className="row">{["Tickets","Conversations","Team"].map(x=><button className={section===x?"primary":"secondary"} key={x} aria-pressed={section===x} onClick={()=>showSection(x)}>{x}</button>)}</div>
+          <small>Reporting period · {stamp(start)} – {stamp(end)} · IST</small>
+          {section==="Tickets"&&<>
           <small>
             {scope === "preview" ? "Local samples" : "Shared tickets only"} ·
-            Tickets opened from {stamp(from)} to {stamp(now)} · resolution time
+            Tickets opened from {stamp(from)} to {stamp(end)} · resolution time
             averages successful closure cycles from creation or reopening.
             Status counts use the current ticket state.
           </small>
@@ -202,7 +218,7 @@ export default function Reports() {
                 <div className="row between">
                   <strong>{label}</strong>
                   <small>
-                    {total} created ({pct}%) · {done} closed · {risk} at risk
+                    {total} created ({pct}%) · {done} closed · {risk} overdue / due soon (1h)
                   </small>
                 </div>
                 <div className="mt-2 h-2 rounded-full bg-slate-100">
@@ -221,8 +237,7 @@ export default function Reports() {
           )}
           <button
             className="primary self-start"
-            disabled={!list.length}
-            onClick={() => generate(Date.now())}
+            disabled={!list.length||start>end} onClick={() => generate(Date.now())}
           >
             {error ? "Retry export" : "Generate CSV report"}
           </button>
@@ -231,75 +246,9 @@ export default function Reports() {
               {error}
             </p>
           )}
+        </>}
         </section>
-        <ChatMetrics options={options} />
-        <section className="panel stack">
-          <h2>Scheduled CSV</h2>
-          <p className="muted">
-            Uses the selected filters. Runs when this browser has the console
-            open, or at next sign-in.
-          </p>
-          {schedule ? (
-            <div className="row between">
-              <div className="stack gap-1 text-sm">
-                <span>
-                  {schedule.id} · {schedule.days} days ·{" "}
-                  {schedule.area || "All areas"} ·{" "}
-                  {schedule.owner || "All owners"} ·{" "}
-                  {schedule.origin || "All channels"}
-                </span>
-                <small>
-                  Last run · {schedule.last || "Awaiting first run"} ·{" "}
-                  {schedule.interval === 1 ? "Daily" : "Weekly"} · by{" "}
-                  {schedule.group} · next {stamp(schedule.next)}
-                </small>
-                {schedule.error && (
-                  <div className="row pt-1">
-                    <small
-                      role="alert"
-                      className="font-medium text-[#b42318]"
-                    >
-                      {schedule.error}
-                    </small>
-                    <button
-                      className="secondary !py-1.5 !px-3"
-                      onClick={() =>
-                        scheduleReport({ ...schedule, error: undefined })
-                      }
-                    >
-                      Retry
-                    </button>
-                  </div>
-                )}
-              </div>
-              <button
-                className="secondary"
-                onClick={() => scheduleReport(null)}
-              >
-                Cancel schedule
-              </button>
-            </div>
-          ) : (
-            <div className="row">
-              {[1, 7].map((interval) => (
-                <button
-                  key={interval}
-                  className="secondary"
-                  onClick={() =>
-                    scheduleReport({
-                      ...options,
-                      id: "CSV-" + Date.now(),
-                      interval,
-                      next: Date.now() + interval * 86400000,
-                    })
-                  }
-                >
-                  {interval === 1 ? "Schedule daily" : "Schedule weekly"}
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
+        {section!=="Tickets"&&<ChatMetrics options={options} team={section==="Team"}/>}
         <section className="panel stack">
           <h2>Saved exports</h2>
           {!jobs.length && (

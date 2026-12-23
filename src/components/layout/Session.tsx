@@ -19,7 +19,7 @@ export async function session(
   });
   const state = await r.json();
   if (!r.ok) throw Error(state.error || "Session unavailable");
-  if (action !== "add")
+  if (!["add", "deactivate", "reactivate"].includes(action))
     localStorage.setItem("glc-session-change", String(Date.now()));
   return state;
 }
@@ -126,7 +126,7 @@ export function Session({
         {state?.protected && (
           <div className="relative">
             <input
-              className="control !pr-10"
+              className="control control-password"
               aria-label="Workspace password"
               type={showPassword ? "text" : "password"}
               name="password"

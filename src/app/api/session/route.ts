@@ -97,8 +97,32 @@ export async function POST(req: Request) {
       });
       return Response.json({ ok: true });
     }
+    if (action === "deactivate" || action === "reactivate") {
+      if (
+        !me.lead ||
+        !data ||
+        !verify(data, password) ||
+        typeof name !== "string" ||
+        !name.trim() ||
+        name.trim() === "Support lead"
+      )
+        return error("Check the lead password and executive name.");
+      const target = data.agents?.find((a) => a.name === name.trim());
+      if (!target) return error("Support executive not found.");
+      if (action === "deactivate") {
+        target.disabled = true;
+        delete target.session;
+        delete target.expires;
+      } else {
+        delete target.disabled;
+      }
+      store(data);
+      return Response.json({ ok: true });
+    }
     if (action !== "login" && action !== "change")
       return error("Unknown action.");
+    if (action === "login" && member?.disabled)
+      return error("This support executive account is deactivated.");
     if (
       data &&
       (!verify(member || data, password) ||

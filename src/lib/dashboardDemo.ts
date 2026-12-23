@@ -16,7 +16,15 @@ export type DashboardTicket = Pick<
   | "resolvedOnTime"
   | "stage"
   | "topic"
+  | "owner"
 > & { opened: number; deadline: number; followUp?: number };
+
+export type DemoWaitingDay = {
+  at: number;
+  all: number;
+  mine: number;
+  unassigned: number;
+};
 
 // Deterministic, read-only snapshot. No demo IDs are written to the support desk.
 function buildDemo(): DashboardTicket[] {
@@ -50,11 +58,20 @@ function buildDemo(): DashboardTicket[] {
     const late = i % 28 === 0;
     const duration = late ? 320 : 38 + ((i * 43) % 125);
     const urgent = late || i % 11 === 0;
+    const ownerPool = [
+      "Demo agent",
+      "Asha Rao",
+      "Kiran Shah",
+      "Demo agent",
+      "Meera Patel",
+      "",
+    ];
     tickets.push({
       id: "DEMO-" + String(i + 1).padStart(4, "0"),
       tier,
       originType: "chat",
       topic: areas[Math.floor(i / 5) % areas.length],
+      owner: ownerPool[i % ownerPool.length],
       stage: open ? "open" : "closed",
       opened,
       deadline: opened + (urgent ? 4 : 24) * 3600000,
@@ -83,3 +100,17 @@ function buildDemo(): DashboardTicket[] {
   return tickets;
 }
 export const demoTickets = buildDemo();
+
+// Deterministic 7-day waiting-chat counts anchored to demoNow for Executive preview cards.
+export const demoWaitingTrend: DemoWaitingDay[] = [
+  { all: 11, mine: 4, unassigned: 3 },
+  { all: 14, mine: 5, unassigned: 4 },
+  { all: 9, mine: 3, unassigned: 2 },
+  { all: 16, mine: 6, unassigned: 5 },
+  { all: 13, mine: 5, unassigned: 3 },
+  { all: 10, mine: 4, unassigned: 2 },
+  { all: 12, mine: 5, unassigned: 3 },
+].map((row, i) => ({
+  ...row,
+  at: demoNow - (6 - i) * 86400000,
+}));

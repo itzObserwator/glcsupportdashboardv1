@@ -7,7 +7,8 @@ import { EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 
 type ToastItem = { id: number; message: string; tone: "error" | "info" };
 
-let items: ToastItem[] = [];
+const empty: ToastItem[] = [];
+let items: ToastItem[] = empty;
 let nextId = 1;
 const listeners = new Set<() => void>();
 
@@ -81,11 +82,13 @@ function ToastCard({ item }: { item: ToastItem }) {
   );
 }
 
+const getItems = () => items;
+const getServerEmpty = () => empty;
 export function ToastHost() {
   const list = useSyncExternalStore(
     subscribe,
-    () => items,
-    () => [],
+    getItems,
+    getServerEmpty,
   );
   if (!list.length) return null;
   return (

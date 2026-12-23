@@ -1,6 +1,7 @@
 "use client";
+import { RestoreCredits } from "@/components/tickets/RestoreCredits";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { TopBar } from "@/components/layout/TopBar";
 import {
@@ -12,24 +13,73 @@ import { useDesk } from "@/lib/deskClient";
 import { ticketStatus, age } from "@/lib/desk";
 import { useClock, stamp } from "@/lib/workspace";
 import { useTickets } from "@/lib/ticketsStore";
-import { Payment } from "@/components/tickets/AccountContext";
+import { accounts, evidence } from "@/lib/accounts";
+import {
+  MaintenanceSummary,
+  ReceiptComparison,
+  Payment,
+} from "@/components/tickets/AccountContext";
 
 export default function Transaction() {
   const now = useClock(),
     desk = useDesk();
   const { txnId } = useParams(),
+    searchParams = useSearchParams(),
+    rawBack = searchParams.get("back") || "",
+    backHref =
+      rawBack.startsWith("/") && !rawBack.startsWith("//")
+        ? rawBack
+        : "/transactions",
+    caseParam = searchParams.get("case") || undefined,
     all = useTransactions(),
+    invoice = evidence.find(
+      (r) => r.topic === "maintenance" && r.payment && r.id === txnId,
+    ),
     t = all.find((t) => t.txnId === txnId),
     allTickets = useTickets(),
-    tickets = t ? linkedTickets(t, allTickets) : [];
+    tickets = t ? linkedTickets(t, allTickets) : [],
+    effectiveCaseId = caseParam || tickets[0]?.id;
   return (
     <AppShell>
       <TopBar title="Payment details" />
       <div className="workspace">
-        <Link className="text-link" href="/transactions">
-          ← Transactions
+        <Link className="text-link" href={backHref}>
+          ← {backHref === "/transactions" ? "Transactions" : "Back"}
         </Link>
-        {!t ? (
+        {invoice ? (
+          <div className="split">
+            <section className="panel stack">
+              <h2>{invoice.id}</h2>
+              <Link
+                className="text-link"
+                href={"/investors?id=" + invoice.account}
+              >
+                {accounts.find((a) => a.id === invoice.account)?.name} ·{" "}
+                {invoice.account} ↗
+              </Link>
+              <MaintenanceSummary record={invoice} link={false} />
+              {invoice.details.slice(1).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              <Link
+                className="text-link"
+                href={
+                  "/conversations?account=" +
+                  invoice.account +
+                  "&ref=" +
+                  invoice.id
+                }
+              >
+                Find conversation for payment ↗
+              </Link>
+            </section>
+            <section className="panel stack">
+              <h2>Receipt verification</h2>
+              <ReceiptComparison record={invoice} />
+              <small>Comparison only · external confirmation unavailable</small>
+            </section>
+          </div>
+        ) : !t ? (
           <p>Transaction not found</p>
         ) : (
           <div className="split">
@@ -76,6 +126,7 @@ export default function Transaction() {
                   </small>
                 </div>
               )}
+              <RestoreCredits t={t} caseId={effectiveCaseId} />
               {["Failed grant", "Overdue grant", "Missing grant"].includes(
                 fulfillment(t, now),
               ) && (
@@ -92,7 +143,14 @@ export default function Transaction() {
                 {t.timestamp} · {t.status} in sample ledger
               </p>
               <p>
-                {t.creditedAt} · {t.creditsAmount} credits · {t.creditsStatus}
+                {t.creditedAt
+                  ? t.creditedAt + " · "
+                  : t.creditsStatus !== "N/A"
+                    ? "Not credited yet · "
+                    : ""}
+                {t.creditsStatus === "N/A"
+                  ? "No credit entry"
+                  : t.creditsAmount + " credits · " + t.creditsStatus}
               </p>
               {t.type === "Withdrawal" && (
                 <p className="tag warn">
@@ -101,9 +159,8 @@ export default function Transaction() {
                 </p>
               )}
               <p className="muted">
-                No external approval record is connected. Settlement, reversals
-                and wallet grants are unavailable. Record a review on the linked
-                ticket.
+                This ledger uses sample data. Restorations do not change live
+                wallets or settle payments.
               </p>
               {tickets.map((x) => (
                 <Link

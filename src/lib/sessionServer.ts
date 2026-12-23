@@ -21,6 +21,7 @@ type Credentials = {
     hash: string;
     session?: string;
     expires?: number;
+    disabled?: boolean;
   }[];
   salt: string;
   hash: string;
@@ -52,7 +53,10 @@ export async function status() {
     ? undefined
     : data?.agents?.find(
         (a) =>
-          token && a.session === digest(token) && (a.expires ?? 0) > Date.now(),
+          !a.disabled &&
+          token &&
+          a.session === digest(token) &&
+          (a.expires ?? 0) > Date.now(),
       );
   const leadSession = adminHost ? data?.admin : data;
   const active = data

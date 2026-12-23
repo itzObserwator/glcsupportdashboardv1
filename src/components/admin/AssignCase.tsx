@@ -58,6 +58,7 @@ export function AssignCase({
       " overdue"
     );
   }
+  const [query, search]=useState("");
   const [owner, setOwner] = useState(item.owner);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
@@ -121,6 +122,7 @@ export function AssignCase({
         </strong>
         <p className="text-sm break-words line-clamp-3">{item.issue}</p>
         <small>Current owner · {item.owner || "Unassigned"}</small>
+        <label>Find executive<input className="control" type="search" value={query} onChange={e=>search(e.target.value)} placeholder="Search by name"/></label>
         <label>
           {item.chat ? "Assign to" : "New owner"}
           <select
@@ -131,12 +133,27 @@ export function AssignCase({
           >
             <option value="">Unassigned</option>
             <optgroup label="Support executives">
-              {executives.map((name) => (
-                <option key={name} value={name}>
-                  {name} · {workload(name)}
-                </option>
-              ))}
+              {executives
+                .filter(
+                  (n) =>
+                    n === owner ||
+                    n.toLowerCase().includes(query.trim().toLowerCase()),
+                )
+                .map((name) => (
+                  <option key={name} value={name}>
+                    {name} · {workload(name)}
+                  </option>
+                ))}
             </optgroup>
+            {executives.length > 0 &&
+              query.trim() &&
+              !executives.some((n) =>
+                n.toLowerCase().includes(query.trim().toLowerCase()),
+              ) && (
+                <option disabled value="__none__">
+                  No matching executive
+                </option>
+              )}
             {desk.lead && <option>Support lead</option>}
             <optgroup label="Teams">
               {teams.map((a) => (
@@ -151,7 +168,7 @@ export function AssignCase({
           </Link>
         )}
         {desk.version === -1 && (
-          <small>Sample assignment · Only visible in this browser.</small>
+          <small>Sample ownership is shared across local ports in this browser. Messages stay in this tab.</small>
         )}
         {item.ticket && item.chat && (
           <small>

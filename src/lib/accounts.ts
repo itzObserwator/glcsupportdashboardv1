@@ -63,7 +63,7 @@ for (const t of INITIAL_TRANSACTIONS)
       role: t.userRole,
       kyc: "Unknown",
     });
-export const roleName = (role: Role) => (role === "User" ? "Investor" : role);
+export const roleName = (role: Role) => (role);
 export const reasons: Record<Topic, string[]> = {
   credits: [
     "Missing reward",
@@ -128,7 +128,7 @@ export const evidence: Evidence[] = [
     refs: ["TXN-904821"],
     details: [
       "15 Dec 2026 – 14 Jan 2027 · ₹2,499",
-      "50 document credits pending · renewal 15 Jan",
+      "50 document credits included · renewal 15 Jan",
       "No cancellation or refund requested",
     ],
   },
@@ -182,11 +182,11 @@ export const evidence: Evidence[] = [
     account: "GLC-AGT-512",
     topic: "credits",
     id: "EV-512",
+    refs: ["TXN-904808"],
     title: "GLC-SOS-24 · approval reward",
     details: [
       "14 Dec 2026 · land approved · 250 credits eligible",
-      "Award receipt missing · check previous grants",
-      "Expected 250 · posted amount unverified. Compare event IDs before attributing other wallet grants.",
+      "Original grant failed · see linked transaction for current credit status.",
     ],
   },
   {

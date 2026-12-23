@@ -1,6 +1,10 @@
 "use client";
+import { accounts } from "@/lib/accounts";
+import {accountId} from "@/lib/workspace";
+import {AccountHistory} from "@/components/tickets/AccountHistory";
 import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
+import { TransferToAdmin } from "@/components/tickets/TransferToAdmin";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -55,19 +59,16 @@ export default function TicketPage() {
 }
 function Case({ ticket: t }: { ticket: TicketItem }) {
   const desk = useDesk();
+  const customer=accounts.find(a=>a.id===accountId(t));
   const convo = desk.chats.find((c) => t.creator && c.id === t.chatId);
   const [copyStatus, copy] = useState("Copy ID");
   const [tab, set] = useState("Chat");
+  const [mobilePane, setMobilePane] = useState<"chat" | "details">("chat");
   const [chat, save] = useRecord<ThreadMsg[]>(
     "thread:" + (t.chatId || t.id),
     t.messages,
   );
-  const [draft, edit] = useRecord("email:" + t.id, "");
-  const [address, confirm] = useState(false);
   const topic = ticketTopic(t) || "general";
-  const verified = t.emailThread?.find(
-    (m) => m.direction === "inbound" && m.fromEmail === t.submitterEmail,
-  );
   async function reply(m: ThreadMsg, options: object) {
     if (convo) {
       if (
@@ -99,8 +100,53 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
     }));
   }
   return (
-    <div className="split">
-      <section className="panel stack thread xl:sticky xl:top-24">
+    <div className="stack gap-3">
+      <div className="row xl:hidden" role="tablist" aria-label="Ticket view">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "chat" && tab !== "Activity"}
+          className={
+            mobilePane === "chat" && tab !== "Activity" ? "primary" : "secondary"
+          }
+          onClick={() => {
+            setMobilePane("chat");
+            if (tab === "Activity") set("Chat");
+          }}
+        >
+          Chat
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "details"}
+          className={mobilePane === "details" ? "primary" : "secondary"}
+          onClick={() => setMobilePane("details")}
+        >
+          Case details
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "chat" && tab === "Activity"}
+          className={
+            mobilePane === "chat" && tab === "Activity" ? "primary" : "secondary"
+          }
+          onClick={() => {
+            setMobilePane("chat");
+            set("Activity");
+          }}
+        >
+          Activity
+        </button>
+      </div>
+      <div className="split" id="ticket-thread">
+        <section
+          className={
+            "panel stack thread xl:sticky xl:top-24 " +
+            (mobilePane === "details" ? "max-xl:hidden" : "")
+          }
+        >
         <div className="flex items-center justify-between gap-1">
           <strong className="select-all break-all">{t.id}</strong>
           <button
@@ -133,6 +179,9 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
                 : "Reference pending"}
             </small>
           )}
+          {customer&&<AccountHistory account={customer} current={convo} caseId={t.id}/>}
+          <a className="text-link xl:hidden" href="#ticket-tools">Case details ↓</a>
+          <TransferToAdmin chat={convo} ticket={t} />
           {t.chatId && (
             <Link className="text-link" href={"/conversations?id=" + t.chatId}>
               Open conversation →
@@ -140,18 +189,16 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
           )}
         </div>
         <div className="row">
-          {(convo ? ["Chat", "Activity"] : ["Chat", "Email", "Activity"]).map(
-            (x) => (
-              <button
-                key={x}
-                aria-pressed={tab === x}
-                className={tab === x ? "primary" : "secondary"}
-                onClick={() => set(x)}
-              >
-                {x}
-              </button>
-            ),
-          )}
+          {["Chat", "Activity"].map((x) => (
+            <button
+              key={x}
+              aria-pressed={tab === x}
+              className={tab === x ? "primary" : "secondary"}
+              onClick={() => set(x)}
+            >
+              {x}
+            </button>
+          ))}
         </div>
         {tab === "Chat" && (
           <Thread
@@ -178,72 +225,21 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
             ))}
           </div>
         )}
-        {tab === "Email" && (
-          <div className="stack overflow-auto">
-            {t.emailThread?.map((m) => (
-              <div key={m.id} className="detail">
-                <strong>{m.subject}</strong>
-                <small>
-                  {m.fromName} · {m.time}
-                </small>
-                <p className="whitespace-pre-wrap">{m.body}</p>
-              </div>
-            ))}
-            <p className="muted">
-              Drafts stay in this browser. Delivery is handled by your mail app.
-            </p>
-            <button
-              className="text-link"
-              onClick={() =>
-                edit([draft, topics[topic].reply].filter(Boolean).join(" "))
-              }
-            >
-              Insert evidence request
-            </button>
-            <textarea
-              className="control"
-              rows={5}
-              maxLength={4000}
-              aria-label="Email draft"
-              value={draft}
-              onChange={(e) => edit(e.target.value)}
-            />
-            {verified ? (
-              <>
-                <label className="!flex">
-                  <input
-                    type="checkbox"
-                    checked={address}
-                    onChange={(e) => confirm(e.target.checked)}
-                  />
-                  I verified the recipient {t.submitterEmail}
-                </label>
-                {address && draft.trim() && (
-                  <a
-                    className="primary"
-                    href={
-                      "mailto:" +
-                      encodeURIComponent(t.submitterEmail).replace("%40", "@") +
-                      "?subject=" +
-                      encodeURIComponent(t.id + " · " + t.issue) +
-                      "&body=" +
-                      encodeURIComponent(draft)
-                    }
-                  >
-                    Open mail draft
-                  </a>
-                )}
-              </>
-            ) : (
-              <small>
-                No verified contact. Request a confirmed address before
-                emailing.
-              </small>
-            )}
-          </div>
-        )}
       </section>
-      <aside className="panel">
+      <aside
+        className={
+          "panel scroll-mt-24 " +
+          (mobilePane === "chat" ? "max-xl:hidden" : "")
+        }
+        id="ticket-tools"
+      >
+        <button
+          type="button"
+          className="text-link xl:hidden"
+          onClick={() => setMobilePane("chat")}
+        >
+          ← Back to conversation
+        </button>
         {convo?.sample ? (
           <div className="stack">
             <h2 className="section-title">Sample ticket · {t.id}</h2>
@@ -282,6 +278,7 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
           />
         )}
       </aside>
+      </div>
     </div>
   );
 }

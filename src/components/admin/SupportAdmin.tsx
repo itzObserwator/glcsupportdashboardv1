@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { MetricValues } from "@/components/MetricValues";
+import { ExpandableText } from "@/components/ui/ExpandableText";
 import {
-  MiniDonutGauge,
-  MiniLinearBars,
-  MiniSegmentedBar,
+  AssignmentDonut,
+  CaseColumns,
+  OverdueBars,
+  ReplyBars,
 } from "@/components/KpiVisuals";
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
@@ -40,9 +42,10 @@ import {
   waitingSince,
   type Chat,
 } from "@/lib/desk";
-import { useDesk } from "@/lib/deskClient";
+import {confirmAction} from "@/components/ui/ConfirmDialog";
+import {act, useDesk } from "@/lib/deskClient";
 import { ticketTopic, topics, topicKeys } from "@/lib/supportTopics";
-import { useTickets, type TicketItem } from "@/lib/ticketsStore";
+import { updateTicket,useTickets, type TicketItem } from "@/lib/ticketsStore";
 import { due, priority, stamp, useClock } from "@/lib/workspace";
 import "./admin.css";
 
@@ -57,7 +60,8 @@ function flagClass(label: string) {
 }
 function avatarTone(name: string) {
   let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  for (let i = 0; i < name.length; i++)
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
   return ["", "avatar-teal", "avatar-indigo"][Math.abs(hash) % 3];
 }
 function caseList(tickets: TicketItem[], chats: Chat[], now: number) {
@@ -186,6 +190,9 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
   const [area, setArea] = useState(params.get("area") || "");
   const [search, setSearch] = useState(params.get("q") || "");
   const [selected, select] = useState<Case>();
+  const [picked,pick]=useState<Record<string,string>>({});
+  const [recipient,choose]=useState("");
+  const [saving,save]=useState(false);
   const [notice, notify] = useState("");
   const [limit, setLimit] = useState(
     Math.max(10, Number(params.get("limit")) || 10),
@@ -218,27 +225,9 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
       });
       animateBarsY(root, ".lead-bin i", 0.16);
       animateBarsX(root, ".lead-bar i, .lead-cards [data-mini-bar-x]", 0.2);
-      root
-        .querySelectorAll<SVGCircleElement>("[data-mini-ring]")
-        .forEach((ring) => {
-          const circ = Number(ring.dataset.ringCirc || 0);
-          const offset = Number(ring.dataset.ringOffset || 0);
-          gsap.fromTo(
-            ring,
-            { strokeDashoffset: circ },
-            {
-              strokeDashoffset: offset,
-              duration: 0.7,
-              delay: 0.2,
-              ease: EASE_OUT,
-            },
-          );
-        });
-      root
-        .querySelectorAll<HTMLElement>("[data-lead-num]")
-        .forEach((el) => {
-          animateNumber(el, Number(el.dataset.leadNum), { duration: 0.6 });
-        });
+      root.querySelectorAll<HTMLElement>("[data-lead-num]").forEach((el) => {
+        animateNumber(el, Number(el.dataset.leadNum), { duration: 0.6 });
+      });
     }, root);
     const cards = Array.from(
       root.querySelectorAll<HTMLElement>(".lead-cards .kpi-card"),
@@ -341,13 +330,18 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
       group: "Unassigned",
       label: "Unassigned",
       icon: UserRoundPlus,
-      badge: "of " + cases.length + " open",
+      badge: cases.length
+        ? Math.round((count("Unassigned") * 100) / cases.length) + "% of open"
+        : "No open cases",
     },
     {
       group: "Needs reply",
       label: "Needs reply",
       icon: MessageSquare,
-      badge: "of " + cases.length + " open",
+      badge:
+        count("Needs reply") > 0
+          ? count("Needs reply") + " waiting"
+          : "All caught up",
     },
     {
       group: "Overdue",
@@ -394,11 +388,30 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
+  const selectedRows=list.slice(0,limit).filter(c=>Object.hasOwn(picked,c.id));
+  async function bulkAssign(){
+    if(!recipient||saving||!selectedRows.length||!await confirmAction("Assign "+selectedRows.length+" selected cases to "+recipient+"? Linked chats and tickets move together.","Assign cases","Assign"))return;
+    save(true);
+    const failures:string[]=[];
+    for(const c of selectedRows){
+      try{
+        if(c.owner!==picked[c.id])throw Error("Owner changed");
+        if(c.chat)await act("assign",c.chat.id,{owner:recipient,previousOwner:c.owner});
+        else if(!sample||!updateTicket(c.id,t=>{
+          if((t.owner||"")!==c.owner||t.stage==="closed")throw Error("Case changed");
+          return {...t,owner:recipient}
+        }))throw Error("Unavailable");
+      }catch{failures.push(c.id)}
+    }
+    notify(failures.length?"Review cases that could not be assigned · "+failures.join(", "):selectedRows.length+" assigned to "+recipient);
+    pick({});save(false);
+  }
   function filter(g: Group, person = "", topic = "") {
     setOwner(person);
     setGroup(g);
     setSearch("");
     setArea(topic);
+    pick({});
     setLimit(10);
     queue.current?.focus({ preventScroll: true });
     queue.current?.scrollIntoView({ block: "start" });
@@ -426,29 +439,30 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
         aria-label="Current support workload"
       >
         {cards.map(({ group: g, label, icon: Icon, badge }, index) => {
-          const values = topicKeys.map(
-            (topic) =>
-              cases.filter((c) => c.group[g] && c.topic === topic).length,
-          );
-          const peak = Math.max(...values);
+          const breakdown = topicKeys.map((topic) => ({
+            topic,
+            value: cases.filter((c) => c.group[g] && c.topic === topic).length,
+          }));
+          const activeAreas = breakdown.filter((a) => a.value > 0).length;
           const total = count(g);
           return (
             <MetricValues
               key={g}
               label={label}
-              values={topicKeys.map((topic, i) => [
+              values={breakdown.map(({ topic, value }) => [
                 topics[topic].label,
-                String(values[i]),
+                String(value),
               ])}
+              note={
+                g === "Unassigned"
+                  ? "Assigned cases · " + (cases.length - total)
+                  : undefined
+              }
             >
               <button
-                className={
-                  "dashboard-panel kpi-card" +
-                  (group === g && !owner && !area ? " is-active" : "")
-                }
+                className="dashboard-panel kpi-card"
                 aria-pressed={group === g && !owner && !area}
                 onClick={() => filter(g)}
-                title="View cases"
               >
                 <span className="kpi-heading">
                   <span>· {String(index + 1).padStart(2, "0")}</span>
@@ -462,69 +476,32 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
                     <strong data-lead-num={total}>
                       {total.toLocaleString("en-IN")}
                     </strong>
-                    <span className="dashboard-trend">{badge}</span>
+                    {g!=="Unassigned"?<span className={"dashboard-trend "+(g==="Overdue"&&total?"urgent":"")}>{badge}</span>:<span className="dashboard-trend">{badge}</span>}
                   </span>
                 </span>
-                {index === 0 ? (
-                  <span className="kpi-sparkline">
-                    {topicKeys.map((topic, i) => (
-                      <span key={topic} className="lead-bin">
-                        <i
-                          style={{ height: 3 + (42 * values[i]) / (peak || 1) }}
-                          className={
-                            peak && values[i] === peak ? "lead-peak" : undefined
-                          }
-                        />
-                        <span className="lead-bin-label">
-                          {topics[topic].label} · {values[i]}
-                        </span>
-                      </span>
-                    ))}
-                  </span>
-                ) : index === 1 ? (
-                  <MiniDonutGauge
-                    value={total}
-                    total={cases.length}
-                    caption={
-                      total > 0
-                        ? `${total} need an owner`
-                        : "All cases assigned"
-                    }
-                    detail={`of ${cases.length} open cases`}
-                    tone={total > 0 ? "amber" : "green"}
-                  />
-                ) : index === 2 ? (
-                  <MiniSegmentedBar
-                    items={topicKeys.map((topic, i) => ({
-                      label: topics[topic].label,
-                      value: values[i],
-                    }))}
-                    total={cases.length}
-                  />
+                {g === "All open" ? (
+                  <CaseColumns areas={breakdown} />
+                ) : g === "Unassigned" ? (
+                  <AssignmentDonut unassigned={total} total={cases.length} />
+                ) : g === "Needs reply" ? (
+                  <ReplyBars areas={breakdown} />
                 ) : (
-                  <MiniLinearBars
-                    items={topicKeys.map((topic, i) => ({
-                      label: topics[topic].label,
-                      value: values[i],
-                    }))}
-                    total={tickets}
-                    tone="urgent"
-                  />
+                  <OverdueBars areas={breakdown} />
                 )}
-                <span className="kpi-caption">
-                  <span>
-                    {peak
-                      ? "Peak: " +
-                        topics[topicKeys[values.indexOf(peak)]].label +
-                        " (" +
-                        peak +
-                        ")"
-                      : "By support area"}
+                {g !== "Needs reply" && (
+                  <span className="kpi-caption">
+                    <span>
+                      {g === "Unassigned"
+                        ? "Assignment status"
+                        : "By support area"}
+                    </span>
+                    <span>
+                      {g === "Unassigned"
+                        ? "View unassigned →"
+                        : activeAreas + " of " + topicKeys.length + " areas"}
+                    </span>
                   </span>
-                  <span>
-                    {values.filter(Boolean).length} of {topicKeys.length}
-                  </span>
-                </span>
+                )}
               </button>
             </MetricValues>
           );
@@ -538,7 +515,8 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
               {count("Unassigned")} unassigned <ChevronRight size={14} />
             </button>
           </div>
-          <p>Open cases by current owner</p>
+          <p>Open cases by current owner · Team queues marked <em>Team</em> · Availability not tracked in preview</p>
+            <Link className="text-link" href={"/reports?section=team&owner="+encodeURIComponent(owner)}>{owner && teamSet.has(owner) ? "Team queue report ↗" : "Team performance ↗"}</Link>
           <div className="lead-roster">
             <div className="lead-person">
               <span>Owner</span>
@@ -546,11 +524,14 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
               <span>Tickets</span>
               <span>Overdue</span>
             </div>
+            <button className="lead-person" onClick={()=>filter("Unassigned")}><span>Unassigned</span><span>{cases.filter(c=>!c.owner&&!c.ticket).length}</span><span>{cases.filter(c=>!c.owner&&c.ticket).length}</span><span>{cases.filter(c=>!c.owner&&c.group["Overdue"]).length}</span></button>
             {workload.map((w) => (
               <button
                 key={w.name}
                 aria-pressed={owner === w.name}
-                className={"lead-person" + (owner === w.name ? " is-active" : "")}
+                className={
+                  "lead-person" + (owner === w.name ? " is-active" : "")
+                }
                 onClick={() => filter("All open", w.name)}
               >
                 <span>
@@ -590,7 +571,7 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
                 className={area === topic ? "is-active" : undefined}
                 onClick={() => filter("All open", "", topic)}
               >
-                <span>{topics[topic].label}</span>
+                <span>{topics[topic].label} · {Math.round(total*100/(cases.length||1))}%</span>
                 <span className="lead-bar">
                   <i
                     style={{ width: (100 * total) / (cases.length || 1) + "%" }}
@@ -615,7 +596,12 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
           </h2>
           <button onClick={() => filter("All open")}>Clear filters</button>
         </div>
-        <div className="lead-filters" onChange={() => setLimit(10)}>
+        <div className="row mb-3">
+        <button className="text-link" disabled={saving} onClick={()=>pick(selectedRows.length?{}:Object.fromEntries(list.slice(0,limit).map(c=>[c.id,c.owner])))}>{selectedRows.length?"Clear selection":"Select visible cases"}</button>
+        {selectedRows.length>0&&<><select className="control max-w-xs" aria-label="Assign selected to" disabled={saving} value={recipient} onChange={e=>choose(e.target.value)}><option value="">Choose executive</option>{desk.agents.filter(a=>a!=="Support lead").map(n=><option key={n}>{n}</option>)}</select>
+        <button className="primary" disabled={!recipient||saving||!!desk.error} onClick={bulkAssign}>{saving?"Assigning…":"Assign selected ("+selectedRows.length+")"}</button></>}
+        </div>
+        <div className="lead-filters" onChange={() => { setLimit(10); pick({}); }}>
           <label>
             <Search size={16} />
             <input
@@ -724,7 +710,7 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
               <strong>
                 {c.name} <ArrowUpRight size={13} />
               </strong>
-              <span title={c.issue}>{c.issue}</span>
+              <ExpandableText className="case-summary" text={c.issue} limit={120} />
             </Link>
             <div>
               <div className="lead-flags">
@@ -742,11 +728,11 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
               {c.group["Needs reply"] && c.at ? (
                 <small>Waiting {age(now - c.at)}</small>
               ) : c.deadline ? (
-                <small>Due {stamp(c.deadline)}</small>
+                <small>{c.deadline<now?"Overdue by "+age(now-c.deadline):"Due"} · {stamp(c.deadline)}</small>
               ) : null}
             </div>
             <div className="lead-owner">
-              <span>{c.owner || unassigned}</span>
+              <label className="row"><input type="checkbox" disabled={saving} aria-label={"Select "+c.name+" "+c.id} checked={Object.hasOwn(picked,c.id)} onChange={e=>{const next={...picked};if(e.target.checked)next[c.id]=c.owner;else delete next[c.id];pick(next)}}/>{c.owner || unassigned}</label>
               <button
                 className="secondary"
                 disabled={!!desk.error}

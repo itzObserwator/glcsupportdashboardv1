@@ -60,11 +60,13 @@ function subscribe(cb: () => void) {
   };
 }
 
+const serverNull = () => null;
+const getCurrent = () => current;
 export function ConfirmHost() {
   const req = useSyncExternalStore(
     subscribe,
-    () => current,
-    () => null,
+    getCurrent,
+    serverNull,
   );
   if (!req) return null;
   return <DialogBody key={req.options.title + req.options.message} req={req} />;

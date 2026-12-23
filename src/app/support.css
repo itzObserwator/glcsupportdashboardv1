@@ -475,7 +475,7 @@ dialog label {
       );
   }
   .case-tools > div:first-child button,
-  .thread > div:first-child button {
+  .thread > div:first-child .case-tools-toggle {
     display: none;
   }
 }
@@ -934,4 +934,102 @@ dialog label {
   #ticket-filters select {
     flex-basis: 100%;
   }
+}
+
+@media (min-width: 761px) {
+  .transaction-grid {
+    grid-template-columns: 1.25fr 1.5fr minmax(100px, 0.8fr) minmax(155px, 1.3fr);
+  }
+}
+@media (max-width: 760px) {
+  .transaction-grid > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.workspace select.control,dialog select.control,.lead-filters select {
+  appearance:none;
+  padding-right:36px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23425f78' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 12px center;
+  background-size:15px;
+}
+.reply-library[open] {width:100%;max-height:29dvh;overflow:auto}
+.reply-library[open] summary {margin-bottom:10px}
+.thread form {background:white}
+.workspace .transaction-grid label {max-width:100%}
+.workspace .transaction-grid select {width:100%;font-size:12px}
+.workspace .detail,dialog .detail {overflow-wrap:anywhere}
+.detail-link:hover {background:#eff6ff}
+.tag-compact {padding:2px 8px;font-size:11px}
+.btn-compact {padding:6px 12px}
+.link-inline {min-height:0;padding:0}
+.control.control-pill-search {border-radius:9999px;padding-left:36px}
+@media (min-width:768px) {
+  .control.control-pill-search {padding-right:40px}
+}
+.control.control-password {padding-right:40px}
+.control.note-textarea {border-color:#ebd396;background:#fffbf0}
+.row.row-nowrap {flex-wrap:nowrap}
+.workspace small,dialog small {font-size:12px}
+.workspace label,.workspace .row>* {min-width:0;max-width:100%}
+@media(max-width:767px) {
+ .conversation-open {padding:8px;gap:6px}
+ .conversation-open > .row:first-child {gap:3px;font-size:12px}
+ .conversation-open > .row:first-child > small {flex:1}
+ .conversation-open .chat-layout .thread {
+   display:flex;
+   flex-direction:column;
+   height:calc(100dvh - 108px);
+   max-height:calc(100dvh - 108px);
+   min-height:0;
+   overflow:hidden;
+   padding:10px;
+   gap:6px;
+ }
+ .conversation-open .chat-layout .thread > .thread-desktop-only {
+   display:flex;
+   flex-direction:column;
+   flex:1 1 auto;
+   min-height:0;
+   overflow:hidden;
+ }
+ .conversation-open .chat-layout .thread > .thread-desktop-only.is-hidden {
+   display:none;
+ }
+ .thread .thread-body {
+   flex:1 1 auto;
+   min-height:80px;
+   overflow-y:auto;
+ }
+ .thread .thread-body + form,
+ .thread form.composer-form {
+   flex-shrink:0;
+   position:sticky;
+   bottom:0;
+   z-index:2;
+   background:white;
+   padding-block:6px 2px;
+   gap:6px;
+   border-top:1px solid #e8eff6;
+ }
+ .thread > .row {gap:6px;flex-shrink:0}
+ .thread .reference-summary {flex-shrink:0;max-height:22dvh;overflow:auto}
+ .thread .primary,.thread .secondary {padding:8px 12px}
+ .thread .thread-body + form textarea,
+ .thread form.composer-form textarea {min-height:42px;max-height:92px}
+ .split > .thread {
+   display:flex;
+   flex-direction:column;
+   height:calc(100dvh - 116px);
+   max-height:calc(100dvh - 116px);
+   overflow:hidden;
+   padding:10px;
+   gap:6px;
+ }
+ .transaction-grid .control {width:100%}
+ dialog[aria-label="Account history"] header {padding:14px;gap:8px}
+ dialog[aria-label="Account history"] .row {gap:6px}
+ dialog[aria-label="Account history"] section {padding:12px}
 }
