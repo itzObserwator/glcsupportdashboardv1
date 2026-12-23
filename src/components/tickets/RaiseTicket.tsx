@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { act, useDesk } from "@/lib/deskClient";
 import { topics } from "@/lib/supportTopics";
 import { reasons, accounts } from "@/lib/accounts";
-import { type Chat, errorMessage, teams, checkRef, sameClaim } from "@/lib/desk";
+import { supportAdmin, type Chat, errorMessage, teams, checkRef, sameClaim } from "@/lib/desk";
 import { useRecord, stamp, useClock } from "@/lib/workspace";
 export function RaiseTicket({
   chat: c,
@@ -37,6 +37,9 @@ export function RaiseTicket({
     owner: c.owner || d.agent || previewAgent,
     ...draft,
   };
+  const owners = [...d.agents, ...teams].filter(
+    owner => process.env.NEXT_PUBLIC_GLC_ADMIN === "1" || owner !== supportAdmin || c.owner === supportAdmin,
+  );
   const [revision, refresh] = useState(0);
   const latest = c.messages.at(-1)?.id || "";
   const stale =
@@ -255,9 +258,9 @@ export function RaiseTicket({
               <select
                 className="control"
                 name="owner"
-                defaultValue={fields.owner}
+                defaultValue={owners.includes(fields.owner) ? fields.owner : owners.includes(d.agent) ? d.agent : previewAgent}
               >
-                {[...d.agents, ...teams].map((x) => (
+                {owners.map((x) => (
                   <option key={x}>{x}</option>
                 ))}
               </select>

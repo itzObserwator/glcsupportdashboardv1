@@ -994,14 +994,20 @@ dialog label {
 .workspace small,dialog small {font-size:12px}
 .workspace label,.workspace .row>* {min-width:0;max-width:100%}
 @media(max-width:767px) {
- .conversation-open {padding:8px;gap:6px}
+ .conversation-open {
+   padding:8px;
+   gap:6px;
+   height:calc(100dvh - 76px);
+   grid-template-rows:auto minmax(0,1fr);
+ }
+ .conversation-open .chat-layout {grid-row:2;min-height:0;height:100%}
  .conversation-open > .row:first-child {gap:3px;font-size:12px}
  .conversation-open > .row:first-child > small {flex:1}
  .conversation-open .chat-layout .thread {
    display:flex;
    flex-direction:column;
-   height:calc(100dvh - 108px);
-   max-height:calc(100dvh - 108px);
+   height:100%;
+   max-height:100%;
    min-height:0;
    overflow:hidden;
    padding:10px;
@@ -1052,3 +1058,5 @@ dialog label {
  dialog[aria-label="Account history"] .row {gap:6px}
  dialog[aria-label="Account history"] section {padding:12px}
 }
+
+dialog[aria-label="Account history"] {max-width:700px}

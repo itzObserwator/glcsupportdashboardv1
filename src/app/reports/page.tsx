@@ -22,19 +22,19 @@ export default function Reports() {
   const [section,showSection]=useState(params.get("section")==="team"?"Team":"Tickets");
   const today=new Date(now+19800000).toISOString().slice(0,10);
   const [startDate,changeStart]=useState(""),[endDate,changeEnd]=useState("");
+  const [days, set] = useState("7"),
+    [area, filter] = useState(""),
+    [owner, select] = useState(params.get("owner")||""),
+    [group, groupBy] = useState("Support area"),
+    [origin, channel] = useState("");
   const history = events
-    ? all
+    ? all.filter(t=>!owner||t.owner===owner)
         .flatMap((t) =>
           closureEvents({ ...t, opened: opened(t), deadline: due(t) }),
         )
         .filter((e) => events === "sla" || !e.rejected)
         .sort((a, b) => b.at - a.at)
     : [];
-  const [days, set] = useState("7"),
-    [area, filter] = useState(""),
-    [owner, select] = useState(params.get("owner")||""),
-    [group, groupBy] = useState("Support area"),
-    [origin, channel] = useState("");
   const [jobs, store] = useRecord<Job[]>("exports:" + scope, []);
   const [error, fail] = useState("");
   const custom=days==="Custom";

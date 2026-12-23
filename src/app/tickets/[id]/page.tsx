@@ -4,7 +4,6 @@ import {accountId} from "@/lib/workspace";
 import {AccountHistory} from "@/components/tickets/AccountHistory";
 import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
-import { TransferToAdmin } from "@/components/tickets/TransferToAdmin";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -181,7 +180,6 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
           )}
           {customer&&<AccountHistory account={customer} current={convo} caseId={t.id}/>}
           <a className="text-link xl:hidden" href="#ticket-tools">Case details ↓</a>
-          <TransferToAdmin chat={convo} ticket={t} />
           {t.chatId && (
             <Link className="text-link" href={"/conversations?id=" + t.chatId}>
               Open conversation →

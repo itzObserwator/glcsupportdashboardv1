@@ -81,7 +81,7 @@ export function report(
     ] as const;
   });
   const description = [
-    start !== undefined ? "Custom range" : days + " days",
+    days==="Custom" ? "Custom range" : days + " days",
     area || "All areas",
     owner || "All owners",
     origin || "All channels",
@@ -89,7 +89,7 @@ export function report(
   const data = csv([
     ["Filters", description, stamp(from), stamp(until)],
     [
-      "Mean resolution hours from opening or reopening (excludes rejected and open cycles)",
+      "Mean resolution time from opening or reopening (excludes rejected and open cycles)",
       metrics.at(-1)![1],
       "Successful cycles",
       timed.length,

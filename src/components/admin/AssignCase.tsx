@@ -173,7 +173,9 @@ export function AssignCase({
                   No matching executive
                 </option>
               )}
-            {desk.lead && <option>Support lead</option>}
+            {desk.lead && (!item.chat || item.owner === "Support lead") && (
+              <option disabled={!!item.chat}>Support lead</option>
+            )}
             <optgroup label="Teams">
               {teams.map((a) => (
                 <option key={a}>{a}</option>

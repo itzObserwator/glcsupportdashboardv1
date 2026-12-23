@@ -1,13 +1,13 @@
 "use client";
 import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
-import { TransferToAdmin } from "@/components/tickets/TransferToAdmin";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { accounts, areas } from "@/lib/accounts";
 import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { act, useDesk } from "@/lib/deskClient";
 import {
+  supportAdmin,
   type Chat,
   errorMessage,
   previewMessage,
@@ -404,15 +404,9 @@ function Conversation({
   const [revised, setRevised] = useState("");
   const expired = !!t && (!t.followUp || t.followUp <= now);
   const active = !!agent && !c.closed;
-  const canTransfer =
-    process.env.NEXT_PUBLIC_GLC_ADMIN !== "1" &&
-    !d.lead &&
-    (!!d.agent || d.version === -1) &&
-    !c.closed &&
-    t?.stage !== "closed";
+  const canAccept = !admin && active && !c.owner;
   const hasMoreActions =
-    canTransfer ||
-    (active && !c.owner) ||
+    canAccept ||
     (active && !!c.owner && c.owner !== agent) ||
     (!!c.closed && (!!c.sample || !!d.agent));
   return (
@@ -470,8 +464,7 @@ function Conversation({
                   More ▾
                 </summary>
                 <div className="absolute right-0 top-full z-20 mt-1 flex min-w-[190px] flex-col gap-2 rounded-2xl border border-[#d9e6f1] bg-white p-3 shadow-lg">
-                  <TransferToAdmin key={c.id} chat={c} ticket={t} disabled={busy} />
-                  {active && !c.owner && (
+                  {canAccept && (
                     <button
                       className="secondary w-full"
                       onClick={() => {
@@ -760,7 +753,8 @@ function Conversation({
               }}
             >
               <option value="">Unassigned</option>
-              {[...d.agents, ...teams].map((x) => (
+              {c.owner === supportAdmin && <option disabled>{supportAdmin}</option>}
+              {[...d.agents, ...teams].filter(x=>x!==supportAdmin).map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>

@@ -47,6 +47,7 @@ import {act, useDesk } from "@/lib/deskClient";
 import { ticketTopic, topics, topicKeys } from "@/lib/supportTopics";
 import { updateTicket,useTickets, type TicketItem } from "@/lib/ticketsStore";
 import { due, priority, stamp, useClock } from "@/lib/workspace";
+import {WorkloadTrend} from "./WorkloadTrend";
 import "./admin.css";
 
 const unassigned = "Unassigned";
@@ -765,6 +766,7 @@ function Overview({ cases, now }: { cases: Case[]; now: number }) {
           </button>
         )}
       </section>
+      <WorkloadTrend now={now}/>
       {selected && (
         <AssignCase
           item={selected}

@@ -13,6 +13,7 @@ import {
   teams,
   verification,
 } from "@/lib/desk";
+import { supportAdmin } from "@/lib/desk";
 import { act, useDesk } from "@/lib/deskClient";
 import { evidence, areas, accounts } from "@/lib/accounts";
 import {
@@ -585,9 +586,9 @@ export function SupportReview({
             >
               <option value="">Unassigned</option>
               {Array.from(new Set([...desk.agents, ...teams, ticket.owner]))
-                .filter(Boolean)
+                .filter(s => s && (s !== supportAdmin || ticket.owner === s || process.env.NEXT_PUBLIC_GLC_ADMIN === "1"))
                 .map((s) => (
-                  <option key={s}>{s}</option>
+                  <option key={s} disabled={s === supportAdmin && process.env.NEXT_PUBLIC_GLC_ADMIN !== "1"}>{s}</option>
                 ))}
             </select>
           </label>

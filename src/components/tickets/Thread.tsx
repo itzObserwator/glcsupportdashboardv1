@@ -310,7 +310,6 @@ export function Thread({
                 {[
                   reply,
                   "I’m checking your account history. I’ll update you here.",
-                  "I’ve transferred your case to our support admin for further review.",
                   "Your credits have been restored. Please refresh your wallet and confirm the update.",
                 ]
                   .filter(
