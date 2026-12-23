@@ -1,7 +1,5 @@
 "use client";
-import { useDesk } from "./deskClient";
-import { useEffect } from "react";
-import { useTickets, type TicketItem } from "./ticketsStore";
+import type { TicketItem } from "./ticketsStore";
 import {
   opened,
   closureEvents,
@@ -9,9 +7,6 @@ import {
   atRisk,
   stamp,
   csv,
-  useClock,
-  useRecord,
-  save,
 } from "./workspace";
 import { ticketTopic, topics } from "./supportTopics";
 export type Options = {
@@ -20,13 +15,6 @@ export type Options = {
   owner: string;
   origin: string;
   area: string;
-};
-export type Schedule = Options & {
-  id?: string;
-  last?: string;
-  error?: string;
-  interval: number;
-  next: number;
 };
 export type Job = {
   run?: string;
@@ -145,41 +133,4 @@ export function report(
   };
 
   return { list, from, metrics, groups, job, cycles: timed.length };
-}
-export function useScheduledReport() {
-  const now = useClock(),
-    all = useTickets();
-  const desk = useDesk(),
-    scope = desk.agent || "preview";
-  const [schedule] = useRecord<Schedule | null>("schedule:" + scope, null);
-  const [jobs] = useRecord<Job[]>("exports:" + scope, []);
-  useEffect(() => {
-    if (
-      !desk.version ||
-      desk.error ||
-      !schedule ||
-      schedule.error ||
-      now < schedule.next
-    )
-      return;
-    const { job } = report(all, now, schedule);
-    const run = schedule.id + "-" + schedule.next;
-    if (
-      jobs.some((j) => j.run === run) ||
-      save("exports:" + scope, [
-        { ...job, run, schedule: schedule.id },
-        ...jobs,
-      ])
-    ) {
-      save("schedule:" + scope, {
-        ...schedule,
-        last: run + " · " + stamp(now) + " · " + job.rows + " tickets",
-        next: now + schedule.interval * 86400000,
-      });
-    } else
-      save("schedule:" + scope, {
-        ...schedule,
-        error: "Could not save " + run + ". Free browser storage and retry.",
-      });
-  }, [now, all, schedule, jobs, desk.version, desk.error, scope]);
 }

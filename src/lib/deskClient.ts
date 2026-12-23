@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { due, stamp } from "./workspace";
 import { previewAction, restorePreview, previewAgents } from "./previewChat";
-import { blank, type Desk } from "./desk";
+import { blank, supportAdmin, type Desk } from "./desk";
 let data: Desk & { error?: string } = blank,
   timer: ReturnType<typeof setInterval> | undefined,
   seq = 0,
@@ -43,13 +43,40 @@ async function request(body?: object) {
   }
   return result as Desk;
 }
+function readPreviewAgents(): string[] {
+  if (typeof window === "undefined") return previewAgents;
+  try {
+    const raw = window.localStorage.getItem("glc-support:preview-roster");
+    if (!raw) return previewAgents;
+    const parsed = JSON.parse(raw) as { name: string; disabled?: boolean }[];
+    if (!Array.isArray(parsed)) return previewAgents;
+    const active = parsed.filter((m) => !m.disabled && m.name).map((m) => m.name);
+    return Array.from(new Set([...active, supportAdmin]));
+  } catch {
+    return previewAgents;
+  }
+}
 function syncPreview(){
   if(data.version!==-1)return;
   const chats=data.chats.map(c=>({...c,owner:previewOwner(c.id)??c.owner}));
   const tickets=data.tickets.map(t=>({...t,owner:chats.find(c=>c.id===t.chatId)?.owner??t.owner}));
-  const signature=document.cookie.split("; ").filter(x=>x.startsWith("glc-demo-owner-")).sort().join(";");
-  if(signature!==ownerSignature||chats.some((c,i)=>c.owner!==data.chats[i].owner)){
-    ownerSignature=signature;data={...data,chats,tickets};listeners.forEach(f=>f());
+  const agents = readPreviewAgents();
+  const signature =
+    document.cookie
+      .split("; ")
+      .filter((x) => x.startsWith("glc-demo-owner-"))
+      .sort()
+      .join(";") +
+    "|" +
+    agents.join(",");
+  if (
+    signature !== ownerSignature ||
+    chats.some((c, i) => c.owner !== data.chats[i].owner) ||
+    JSON.stringify(agents) !== JSON.stringify(data.agents)
+  ) {
+    ownerSignature = signature;
+    data = { ...data, chats, tickets, agents };
+    listeners.forEach((f) => f());
   }
 }
 let ownerSignature="";
@@ -67,12 +94,16 @@ function subscribe(cb: () => void) {
     refresh();
     timer = setInterval(refresh, 5000);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("glc-workspace", syncPreview);
+    window.addEventListener("storage", syncPreview);
   }
   return () => {
     listeners.delete(cb);
     if (!listeners.size) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("glc-workspace", syncPreview);
+      window.removeEventListener("storage", syncPreview);
     }
   };
 }

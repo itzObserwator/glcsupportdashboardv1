@@ -46,6 +46,7 @@ export default function Admin() {
   const [prefStatus, setPrefStatus] = useState<Status>(null);
   const [pwStatus, setPwStatus] = useState<Status>(null);
   const [agentStatus, setAgentStatus] = useState<Status>(null);
+  const [toggleError, setToggleError] = useState("");
   const [previewRoster, savePreviewRoster] = useRecord<RosterMember[]>(
     "preview-roster",
     DEFAULT_PREVIEW_ROSTER,
@@ -300,6 +301,7 @@ export default function Admin() {
                         return;
                       }
                       setLeadPassword("");
+                      setToggleError("");
                       setToggleTarget({ name: member.name, nextAction });
                     }}
                   >
@@ -440,7 +442,7 @@ export default function Admin() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 setToggleBusy(true);
-                setAgentStatus(null);
+                setToggleError("");
                 try {
                   await session(
                     toggleTarget.nextAction,
@@ -459,7 +461,7 @@ export default function Admin() {
                   setToggleTarget(null);
                   setLeadPassword("");
                 } catch (err) {
-                  setAgentStatus({ text: errorMessage(err), tone: "err" });
+                  setToggleError(errorMessage(err));
                 } finally {
                   setToggleBusy(false);
                 }
@@ -496,7 +498,11 @@ export default function Admin() {
                   onChange={(e) => setLeadPassword(e.target.value)}
                 />
               </label>
-              <StatusText status={agentStatus} />
+              {toggleError && (
+                <p role="alert" className="text-xs font-medium text-[#b42318]">
+                  {toggleError}
+                </p>
+              )}
               <div className="row justify-end">
                 <button
                   type="button"
