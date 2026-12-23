@@ -11,6 +11,9 @@ import {
 } from "@/lib/workspace";
 import { useDesk } from "@/lib/deskClient";
 import {
+  demoNow,
+  demoTickets,
+  demoWaitingTrend,
   type DashboardTicket,
 } from "@/lib/dashboardDemo";
 import { useEffect, useRef, useState } from "react";
@@ -159,13 +162,20 @@ function ExecutiveDashboard() {
     desk = useDesk(),
     clock = useClock();
   const sample = desk.version === -1;
+  const snapshotDay = new Date(demoNow).toLocaleDateString("en-GB", {
+    day: "numeric", month: "short", timeZone: "Asia/Kolkata",
+  });
   const [mine, setMine] = useState(false);
-  const actor = desk.agent || "Demo agent";
-  const now = allTickets.reduce(
+  const actor = sample ? "Demo agent" : desk.agent || "Demo agent";
+  const now = sample
+    ? demoNow
+    : allTickets.reduce(
         (at, t) => Math.max(at, t.opened || 0, t.updated || 0, t.closedAt || 0),
         clock,
       );
-  const sourceTickets: DashboardTicket[] = allTickets.map((t) => ({
+  const sourceTickets: DashboardTicket[] = sample
+    ? demoTickets
+    : allTickets.map((t) => ({
         ...t,
         opened: opened(t),
         deadline: due(t),
@@ -186,13 +196,17 @@ function ExecutiveDashboard() {
     sampleClosures.reduce((n, t) => n + t.hours, 0) /
     (sampleClosures.length || 1);
   const day = 86400000;
-  const days = Array.from({ length: 7 }, (_, i) => now - (6 - i) * day);
+  const days = sample
+    ? demoWaitingTrend.map((d) => d.at)
+    : Array.from({ length: 7 }, (_, i) => now - (6 - i) * day);
   const resolutionDays = days;
   const snapshots = days.map((at) =>
     at === now ? live : tickets.filter((t) => openAt(t, at)),
   );
   const pending = chats.filter(waiting);
-  const waitingBars = days.map(
+  const waitingBars = sample
+    ? demoWaitingTrend.map((d) => (mine ? d.mine : d.all))
+    : days.map(
         (at) =>
           chats.filter(
             (c) =>
@@ -204,9 +218,17 @@ function ExecutiveDashboard() {
               }),
           ).length,
       );
-  const waitingCount = pending.length;
-  const waitingUnassigned = pending.filter((c) => !c.owner).length;
-  const sampleNote = sample ? "Based on this preview queue." : undefined;
+  const waitingCount = sample
+    ? waitingBars.at(-1) ?? 0
+    : pending.length;
+  const waitingUnassigned = sample
+    ? mine
+      ? 0
+      : demoWaitingTrend.at(-1)?.unassigned ?? 0
+    : pending.filter((c) => !c.owner).length;
+  const sampleNote = sample
+    ? "Illustrative sample dataset (separate from the local queue)."
+    : undefined;
   const KPIS = [
     {
       label: "Open Tickets",
@@ -216,7 +238,7 @@ function ExecutiveDashboard() {
       icon: Ticket,
       value: live.length,
       href:
-        live.length
+        !sample && live.length
           ? mine
             ? "/tickets?owner=" + encodeURIComponent(actor)
             : "/tickets"
@@ -234,7 +256,9 @@ function ExecutiveDashboard() {
       note: sampleNote,
       icon: Clock,
       value: sampleClosures.length ? durationLabel(avg) : "—",
-      href: closed.length ? "/reports?events=resolved"+(mine?"&owner="+encodeURIComponent(actor):"") : undefined,
+      href: !sample && closed.length
+        ? "/reports?events=resolved" + (mine ? "&owner=" + encodeURIComponent(actor) : "")
+        : undefined,
       trend: sampleClosures.length.toLocaleString("en-IN") + " solved",
       caption: "Mean hours",
       unit: " h",
@@ -253,10 +277,15 @@ function ExecutiveDashboard() {
       label: "Chats needing reply",
       period: "Current",
       scopeLabel: "",
-      note: "Waiting chats by day, grouped by current owner.",
+      note: sample
+        ? "Illustrative 7-day waiting-chat counts (preview mode)."
+        : "Waiting chats by day, grouped by current owner.",
       icon: MessageSquare,
       value: waitingCount,
-      href: "/conversations?queue=Needs%20reply" + (mine ? "&owner=" + encodeURIComponent(actor) : ""),
+      href: !sample
+        ? "/conversations?queue=Needs%20reply" +
+          (mine ? "&owner=" + encodeURIComponent(actor) : "")
+        : undefined,
       trend: waitingUnassigned + " unassigned",
       caption: "Waiting chats",
       unit: " waiting",
@@ -532,7 +561,7 @@ function ExecutiveDashboard() {
     <AppShell>
       <TopBar />
       <div className="dashboard-content" ref={rootRef} data-gsap-root="">
-        <div className="row between mb-5"><div><h1 className="text-xl font-semibold">Support overview</h1><small>{sample ? "Sample queue" : "Shared workspace"} · Current ownership</small></div>
+        <div className="row between mb-5"><div><h1 className="text-xl font-semibold">Support overview</h1><small>{sample ? "Sample metrics" : "Shared workspace"} · Current ownership</small></div>
         <div className="row">{["All cases","My workload"].map((label,i)=><button key={label} aria-pressed={mine===!!i} className={mine===!!i?"primary":"secondary"} onClick={()=>setMine(!!i)}>{label}</button>)}</div></div>
         <section
           className="dashboard-kpis"
@@ -637,7 +666,7 @@ function ExecutiveDashboard() {
                       </div>
                       <div className="kpi-caption">
                         <span>{kpi.caption} · last 7 days</span>
-                        <span>now</span>
+                        <span>{sample ? snapshotDay : "now"}</span>
                       </div>
                     </>
                   ) : (
@@ -950,7 +979,7 @@ function ExecutiveDashboard() {
                 {distribution.map((channel) => (
                   <li key={channel.name}>
                     <i style={{ background: channel.color }} />
-                    {mine || !channel.count ? (
+                    {sample || mine || !channel.count ? (
                       <span>
                         {channel.name} · {channel.count}
                       </span>
@@ -1202,7 +1231,14 @@ function ExecutiveDashboard() {
                   {range} · {DAYS[dayIndex]} at {HOURS[hourIndex]} IST ·{" "}
                   {HEATMAP[dayIndex][hourIndex]} opened
                   {slots[heatSelection].map((id) =>
-                    (
+                    sample ? (
+                      <span
+                        className="ml-2 text-xs text-[#5c7488]"
+                        key={id}
+                      >
+                        {id}
+                      </span>
+                    ) : (
                       <Link
                         className="text-link ml-2"
                         key={id}

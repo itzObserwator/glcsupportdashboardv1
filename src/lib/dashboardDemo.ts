@@ -54,7 +54,9 @@ function buildDemo(): DashboardTicket[] {
     const hour = [8, 9, 9, 10, 10, 11, 12, 13, 14, 14, 15, 16, 17, 18, 19, 20][
       (i * 7 + day) % 16
     ];
-    const opened = Date.UTC(2026, month, day, hour, (i * 37) % 60) - 19800000;
+    // Leave room for the longest resolution before the preview snapshot.
+    const startHour = !open && month === 11 && day === 21 ? Math.min(hour, 14) : hour;
+    const opened = Date.UTC(2026, month, day, startHour, (i * 37) % 60) - 19800000;
     const late = i % 28 === 0;
     const duration = late ? 320 : 38 + ((i * 43) % 125);
     const urgent = late || i % 11 === 0;
@@ -86,7 +88,7 @@ function buildDemo(): DashboardTicket[] {
   monthlyClosed.forEach((count, month) => {
     const days =
       month === 11
-        ? 20
+        ? 21
         : new Date(Date.UTC(2026, month + 1, 0)).getUTCDate() - 1;
     for (let i = 0; i < count; i++)
       add(month, 1 + ((i * 13 + Math.floor(i / days)) % days), false);
