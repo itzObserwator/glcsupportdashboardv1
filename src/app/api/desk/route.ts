@@ -407,6 +407,11 @@ export async function POST(req: Request) {
       ...(load()?.agents || []).map((a) => a.name),
     ];
     const owner = clean(b.owner);
+    if (!user.lead && (
+      (action === "assign" && (c.owner || owner !== agent)) ||
+      (action === "raise" && owner && owner !== (c.owner || agent)) ||
+      (action === "review" && clean(b.state) === "Escalated")
+    )) return failure("Only a support admin can change ownership.", 403);
     const topic = b.topic as Topic;
     if (action === "reply") {
       if (c.closed) return failure("Reopen the enquiry before replying.");
@@ -490,7 +495,7 @@ export async function POST(req: Request) {
         resolution: c.outcome,
       });
       c.reopened = now;
-      c.owner = agent;
+      c.owner ||= agent;
       const notice = msg(
         t
           ? "Ticket " +
@@ -521,7 +526,7 @@ export async function POST(req: Request) {
         delete t.acceptedBy;
         delete t.acceptedAt;
         t.followUp = next;
-        t.owner = agent;
+        t.owner = c.owner;
         t.lastReply = notice.time;
         (t.commitments ??= []).push({ due: next });
         t.deadline = now + (t.priority === "Urgent" ? 4 : 24) * 3600000;
@@ -538,7 +543,7 @@ export async function POST(req: Request) {
     ) {
       if (b.previousOwner !== c.owner)
         return failure(
-          "Ownership changed. Refresh and confirm a takeover.",
+          "Ownership changed. Refresh the conversation.",
           409,
         );
       c.owner = owner;
@@ -796,6 +801,7 @@ export async function POST(req: Request) {
       if (state === "Accept") {
         if (
           !t.destination ||
+          c.owner !== t.destination ||
           agent === t.escalatedBy ||
           user.team !== t.destination ||
           t.accepted
@@ -880,7 +886,10 @@ export async function POST(req: Request) {
           t.activityLog.unshift(
             entry("Handoff ended", t.destination + " · " + state),
           );
-          if (c.owner === t.destination) c.owner = t.owner = agent;
+          if (c.owner === t.destination) {
+            if (!user.lead) return failure("Accept the team handoff before changing status.", 403);
+            c.owner = t.owner = agent;
+          }
           delete t.destination;
           delete t.accepted;
           delete t.acceptedBy;

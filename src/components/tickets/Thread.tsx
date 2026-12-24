@@ -15,6 +15,7 @@ export function Thread({
   ticket,
   messages,
   onSend,
+  onResolve,
   reply,
   closed,
   shared = false,
@@ -25,6 +26,7 @@ export function Thread({
   topic?: string;
   ticket?: TicketItem;
   messages: ThreadMsg[];
+  onResolve?: (text: string) => Promise<boolean>;
   onSend: (msg: ThreadMsg, options: object) => boolean | Promise<boolean>;
   reply: string;
   closed?: boolean;
@@ -32,7 +34,7 @@ export function Thread({
   preview?: boolean;
 }) {
   const agent = useDesk().agent;
-  const scope = "draft:" + (agent || "preview") + ":" + thread;
+  const scope = (onResolve ? "resolution:" : "draft:") + (agent || "preview") + ":" + thread;
   const [seen, mark] = useRecord<Record<string, string>>(
     "chat-seen:" + agent,
     {},
@@ -169,7 +171,20 @@ export function Thread({
           onSubmit={async (e) => {
             e.preventDefault();
             if (composerMode === "note") return;
-            if (changed) return;
+            if (changed || busy) return;
+            if (onResolve) {
+              if (draft.length > 4000) return fail("Shorten the resolution to 4,000 characters.");
+              wait(true);
+              fail("");
+              try {
+                if (await onResolve(draft.trim())) clearSubmittedDraft(scope, draft);
+              } catch (error) {
+                fail(errorMessage(error));
+              } finally {
+                wait(false);
+              }
+              return;
+            }
             if (fulfill && promised !== ticket?.followUp)
               return fail(
                 "The promised time changed. Clear the fulfillment checkbox and review the current time.",
@@ -229,7 +244,7 @@ export function Thread({
               </button>
             </div>
           )}
-          {ticket?.sharedAt && ticket.followUp && (
+          {!onResolve && ticket?.sharedAt && ticket.followUp && (
             <div>
               <label className="inline-check">
                 <input
@@ -276,7 +291,7 @@ export function Thread({
                     : "text-[#526b81]")
                 }
               >
-                Reply
+                {onResolve ? "Resolve in chat" : "Reply"}
               </button>
               <button
                 type="button"
@@ -444,7 +459,7 @@ export function Thread({
               )}
               {error && <p role="alert">{error}</p>}
               <div className="flex items-center gap-2">
-                <label
+                {!onResolve && <label
                   className="cursor-pointer p-2 focus-within:ring-2"
                   title="PDF, JPG or PNG · 1 MB"
                 >
@@ -484,19 +499,24 @@ export function Thread({
                       reader.readAsDataURL(file);
                     }}
                   />
-                </label>
+                </label>}
                 <textarea
-                  className="control flex-1"
+                  className="control min-w-0 flex-1"
                   rows={2}
                   maxLength={4000}
-                  aria-label="Reply"
-                  placeholder="Type your response…"
+                  aria-label={onResolve ? "Resolution" : "Reply"}
+                  placeholder={onResolve ? "Write a resolution…" : "Type your response…"}
                   value={draft}
                   onChange={(e) => {
                     if (!draft && !attachment) review(draftRevision);
                     set(e.target.value);
                   }}
                 />
+                {onResolve ? (
+                  <button type="submit" className="primary shrink-0" disabled={changed || busy}>
+                    Resolve
+                  </button>
+                ) : (
                 <button
                   aria-label={
                     preview
@@ -511,6 +531,7 @@ export function Thread({
                   <Send size={16} />
                   {chatId && <span>Send</span>}
                 </button>
+                )}
               </div>
             </>
           )}

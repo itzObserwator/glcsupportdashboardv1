@@ -13,7 +13,7 @@ import { act, useDesk } from "@/lib/deskClient";
 import { topics } from "@/lib/supportTopics";
 import { useTickets, type ThreadMsg } from "@/lib/ticketsStore";
 import {
-  transactionTime, fulfillment,
+  transactionTime,
   useAccountRecords,
   useTransactions,
 } from "@/lib/transactionsStore";
@@ -146,20 +146,16 @@ function HistoryDialog({
       try{await act("attach",current.id,{reference});status(reference+" linked to the chat.")}catch(e){status(errorMessage(e))}
     }}>{current.reference===reference?"Linked to chat":"Link to current chat"}</button>
   }
-  const credits = transactions.filter((t) => t.creditsStatus !== "N/A");
   const accountRecords=useAccountRecords().filter(r=>r.account===account.id);
 const records=accountRecords.filter(r=>match(r.title,r.id,...r.details,...(r.refs||[]))).sort((a,b)=>a.topic.localeCompare(b.topic));
   const invoices = accountRecords.filter(r=>r.payment&&transactions.some(t=>t.txnId===r.id));
   const tabs = {
     Chats: threads.length, Timeline:timeline.length,
     Tickets: tickets.length,
-    Credits: credits.length,
     Payments: transactions.length,
     Records: records.length,
   };
-  const [tab, select] = useState<keyof typeof tabs>(
-    current?.topic === "credits" ? "Credits" : "Chats",
-  );
+  const [tab, select] = useState<keyof typeof tabs>("Chats");
   return (
     <Modal
       open
@@ -291,43 +287,19 @@ const records=accountRecords.filter(r=>match(r.title,r.id,...r.details,...(r.ref
                 {t.messages.length > 0 && <Messages messages={t.messages} />}
               </article>
             ))}
-          {tab === "Credits" && (
-            <>
-              <small className="text-[#5c7488]">
-                Live wallet balance is not integrated — showing sample credit
-                events only.
-              </small>
-              {credits.map((t) => (
-                <article key={t.txnId} className="detail">
-                  <div className="row between">
-                    <strong>
-                      {t.creditsAmount} credits · {t.type}
-                    </strong>
-                    <span className="tag">{fulfillment(t, now)}</span>
-                  </div>
-                  <small>
-                    {t.timestamp} · Payment {t.status.toLowerCase()}
-                  </small>
-                  <Link
-                    className="text-link"
-                    href={"/transactions/" + t.txnId + "?back=" + backUrl}
-                  >
-                    {t.txnId} ↗
-                  </Link>
-                  <p>{t.notes}</p>
-                  {linkEvidence(t.txnId)}
-                  <RestoreCredits t={t} compact caseId={caseId || current?.id} />
-                </article>
-              ))}
-            </>
-          )}
           {tab === "Payments" && (
             <>
               {invoices.map((r) => (
                 <MaintenanceSummary key={r.id} record={r} />
               ))}
               {transactions.filter(t=>t.type!=="Maintenance payment").map((t) => (
-                <div key={t.txnId}><Payment t={t}/>{linkEvidence(t.txnId)}</div>
+                <div key={t.txnId}>
+                  <Payment t={t} />
+                  {linkEvidence(t.txnId)}
+                  {t.creditsStatus !== "N/A" && (
+                    <RestoreCredits t={t} compact caseId={caseId || current?.id} />
+                  )}
+                </div>
               ))}
             </>
           )}

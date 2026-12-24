@@ -15,7 +15,7 @@ export function Reopen({ id, ticket }: { id: string; ticket?: string }) {
         Reopen {ticket ? "ticket" : "enquiry"}
       </summary>
       <p>
-        You will take ownership. The customer will receive a reopening message.
+        The current owner stays assigned. You take ownership only if unassigned. The customer will receive a reopening message.
       </p>
       {ticket && (
         <label>

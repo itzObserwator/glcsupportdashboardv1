@@ -58,6 +58,25 @@ export default function Reports() {
         : "Could not save. Delete an old export and retry.",
     );
   }
+  if (process.env.NEXT_PUBLIC_GLC_ADMIN !== "1") {
+    return (
+      <AppShell>
+        <TopBar title="Reports" />
+        <div className="workspace">
+          <section className="panel stack">
+            <h2>Reports are available in Support Admin</h2>
+            <p className="muted">
+              Open the Support Admin dashboard to view team performance and
+              reporting.
+            </p>
+            <Link href="/" className="secondary self-start">
+              ← Back to Dashboard
+            </Link>
+          </section>
+        </div>
+      </AppShell>
+    );
+  }
   return (
     <AppShell>
       <TopBar title="Reports" />

@@ -115,7 +115,7 @@ export function ChatMetrics({ options,team=false }: { options?: Options;team?:bo
       [
         "References pending",
         cases.filter((t) => !t.sharedAt).length,
-        "/conversations?queue=Unshared",
+        "/tickets?view=Unshared",
       ],
     );
   else

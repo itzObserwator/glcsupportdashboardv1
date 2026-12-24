@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Reopen } from "./Reopen";
 import { confirmAction, promptAction } from "@/components/ui/ConfirmDialog";
 import {
@@ -13,7 +13,6 @@ import {
   teams,
   verification,
 } from "@/lib/desk";
-import { supportAdmin } from "@/lib/desk";
 import { act, useDesk } from "@/lib/deskClient";
 import { evidence, areas, accounts } from "@/lib/accounts";
 import {
@@ -138,9 +137,11 @@ export function TopicGuide({ topic }: { topic: Topic }) {
 }
 
 export function SupportReview({
+  resolveRef,
   ticket,
   topic,
 }: {
+  resolveRef?: Ref<(text: string) => Promise<boolean>>;
   ticket: TicketItem;
   topic: Topic;
 }) {
@@ -149,6 +150,8 @@ export function SupportReview({
     now = useClock();
   const desk = useDesk(),
     shared = !!ticket.creator;
+  const canAssign = process.env.NEXT_PUBLIC_GLC_ADMIN === "1" && (desk.lead || desk.version === -1);
+  const pendingHandoff = !canAssign && !!ticket.destination && !ticket.accepted;
   const scope =
     (desk.agent || "local") +
     ":" +
@@ -173,7 +176,7 @@ export function SupportReview({
   );
   const reference = draft.reference ?? ticket.reference ?? "",
     event = draft.event ?? ticket.rewardEvent ?? "",
-    action = draft.action || "",
+    action = pendingHandoff || (!canAssign && draft.action === "Escalated") ? "" : draft.action || "",
     team = draft.team || ticket.destination || topics[topic].queue,
     follow = draft.follow || "";
   const edit = (key: string) => (value: string) =>
@@ -209,6 +212,24 @@ export function SupportReview({
   );
   const closed = ticket.stage === "closed",
     escalate = action === "Escalated";
+  const statusField = useRef<HTMLSelectElement>(null);
+  useImperativeHandle(resolveRef, () => async (resolution: string) => {
+    if (busy || closed) return false;
+    if (pendingHandoff) throw Error("The receiving team must accept the handoff before resolving.");
+    if (resolution && text && resolution !== text &&
+        !(await confirmAction("Replace the existing customer message draft in Case details?", "Review resolution", "Replace draft")))
+      return false;
+    if (resolution && !message(resolution)) return false;
+    if (resolution && !text && !note) acknowledge(ticket.revision || "");
+    confirmRequest("");
+    confirmCustomer("");
+    if (!saveDraft({ ...draft, action: "Closed", rejected: "false" })) return false;
+    requestAnimationFrame(() => {
+      statusField.current?.focus({ preventScroll: true });
+      statusField.current?.scrollIntoView({ block: "center" });
+    });
+    return true;
+  });
   async function remote(op: string, data: object, reset = false) {
     wait(true);
     notify("");
@@ -349,7 +370,20 @@ export function SupportReview({
     }
     if (action === "Closed" && event && !ref && !rejected)
       return notify("Enter the reward event reference before closing.");
+    if (action === "Closed" && !text.trim())
+      return notify("Enter a resolution for the customer.");
+    if (action === "Closed" && !(await confirmAction(
+      text.trim(), "Post resolution and close this sample ticket?", "Resolve locally"
+    ))) return;
     const changes: Partial<TicketItem> = {
+      ...(action === "Closed" ? {
+        messages: [...ticket.messages, {
+          id: crypto.randomUUID(), sender: "agent" as const, author: user.name,
+          at: submittedAt, time: stamp(submittedAt), kind: "resolution" as const,
+          text: text.trim(),
+        }],
+        lastReply: stamp(submittedAt),
+      } : {}),
       reference: ref,
       ...(action === "Closed" && !rejected
         ? { verifiedAt: submittedAt, verifiedBy: user.name, checks }
@@ -392,6 +426,7 @@ export function SupportReview({
     )
       return;
     setNote("");
+    if (action === "Closed") message("");
     saveDraft({});
   }
   return (
@@ -558,40 +593,44 @@ export function SupportReview({
       </small>
       {!closed && (
         <>
-          <label>
-            Assigned to
-            <select
-              className="control"
-              value={ticket.owner || ""}
-              onChange={async (e) => {
-                const nextOwner = e.target.value;
-                if (
-                  !ticket.owner ||
-                  (await confirmAction(
-                    "Transfer from " +
-                      ticket.owner +
-                      " to " +
-                      (nextOwner || "Unassigned") +
-                      "?",
-                    "Transfer ticket",
-                    "Transfer",
-                  ))
-                )
-                  update(
-                    "Owner changed",
-                    { owner: nextOwner },
-                    nextOwner || "Unassigned",
-                  );
-              }}
-            >
-              <option value="">Unassigned</option>
-              {Array.from(new Set([...desk.agents, ...teams, ticket.owner]))
-                .filter(s => s && (s !== supportAdmin || ticket.owner === s || process.env.NEXT_PUBLIC_GLC_ADMIN === "1"))
-                .map((s) => (
-                  <option key={s} disabled={s === supportAdmin && process.env.NEXT_PUBLIC_GLC_ADMIN !== "1"}>{s}</option>
-                ))}
-            </select>
-          </label>
+          {canAssign ? (
+            <label>
+              Assigned to
+              <select
+                className="control"
+                value={ticket.owner || ""}
+                onChange={async (e) => {
+                  const nextOwner = e.target.value;
+                  if (
+                    !ticket.owner ||
+                    (await confirmAction(
+                      "Transfer from " +
+                        ticket.owner +
+                        " to " +
+                        (nextOwner || "Unassigned") +
+                        "?",
+                      "Transfer ticket",
+                      "Transfer",
+                    ))
+                  )
+                    update(
+                      "Owner changed",
+                      { owner: nextOwner },
+                      nextOwner || "Unassigned",
+                    );
+                }}
+              >
+                <option value="">Unassigned</option>
+                {Array.from(new Set([...desk.agents, ...teams, ticket.owner]))
+                  .filter(Boolean)
+                  .map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+              </select>
+            </label>
+          ) : (
+            <div>Assigned to<strong className="block">{ticket.owner || "Unassigned"}</strong></div>
+          )}
           <label>
             Priority
             <select
@@ -614,7 +653,7 @@ export function SupportReview({
               {ticket.destination} ·{" "}
               {ticket.followUp && "Follow up " + stamp(ticket.followUp) + " · "}
               {ticket.accepted ? "Accepted" : "Awaiting acknowledgement"} ·
-              Choose In review to end this handoff.
+              {pendingHandoff ? "The receiving team must accept before changing status." : "Choose In review to end this handoff."}
               {!ticket.accepted &&
                 shared &&
                 desk.team === ticket.destination &&
@@ -725,6 +764,7 @@ export function SupportReview({
             Case status
             <select
               className="control"
+              ref={statusField}
               value={action}
               onChange={(e) => {
                 confirmRequest("");
@@ -737,7 +777,7 @@ export function SupportReview({
               }}
             >
               <option value="">Keep {ticket.status}</option>
-              {["In review", "Awaiting customer", "Escalated", "Closed"].map(
+              {!pendingHandoff && ["In review", "Awaiting customer", "Escalated", "Closed"].filter(s => canAssign || s !== "Escalated").map(
                 (s) => (
                   <option key={s}>{s}</option>
                 ),
@@ -879,9 +919,9 @@ export function SupportReview({
               ))}
             </fieldset>
           )}
-          {shared && (
+          {(shared || action === "Closed") && (
             <label className="detail">
-              Public · {ticket.submitter} · {id} ·{" "}
+              {shared ? "Public" : "Sample chat"} · {ticket.submitter} · {id} ·{" "}
               {action === "Closed"
                 ? "Customer resolution"
                 : escalate || follow
@@ -890,7 +930,7 @@ export function SupportReview({
               <textarea
                 className="control"
                 readOnly={busy}
-                placeholder="Visible in the customer chat"
+                placeholder={shared ? "Visible in the customer chat" : "Write the resolution for the sample chat"}
                 maxLength={4000}
                 required={action === "Closed" || escalate || !!follow}
                 value={text}
@@ -932,6 +972,7 @@ export function SupportReview({
                 stale ||
                 busy ||
                 !note.trim() ||
+                (action === "Closed" && !text.trim()) ||
                 (shared &&
                   action === "Awaiting customer" &&
                   requestId !== priorRequest?.id)
@@ -940,7 +981,7 @@ export function SupportReview({
               {shared
                 ? "Save internal changes"
                 : action === "Closed"
-                  ? "Close locally"
+                  ? "Save resolution and close locally"
                   : "Save locally"}
             </button>
           )}

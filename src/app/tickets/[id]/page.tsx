@@ -5,7 +5,7 @@ import {AccountHistory} from "@/components/tickets/AccountHistory";
 import { previewAgent } from "@/lib/previewChat";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { TopBar } from "@/components/layout/TopBar";
 import { Thread } from "@/components/tickets/Thread";
@@ -17,7 +17,7 @@ import {
   type TicketItem,
   type ThreadMsg,
 } from "@/lib/ticketsStore";
-import { confirmAction } from "@/components/ui/ConfirmDialog";
+import { confirmAction, promptAction } from "@/components/ui/ConfirmDialog";
 import { useDesk, act } from "@/lib/deskClient";
 import { ticketStatus } from "@/lib/desk";
 import { useRecord, stamp } from "@/lib/workspace";
@@ -68,6 +68,28 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
     t.messages,
   );
   const topic = ticketTopic(t) || "general";
+  const resolveRef = useRef<(text: string) => Promise<boolean>>(null);
+  async function startResolution(draft: string) {
+    if (!convo?.sample) {
+      if (!await resolveRef.current?.(draft)) return false;
+      setMobilePane("details");
+      return true;
+    }
+    if (!t.sharedAt)
+      throw Error("Share the ticket reference in the conversation before resolving.");
+    const text = draft
+      ? (await confirmAction(draft, "Close this sample ticket and chat?", "Send and resolve")) && draft
+      : await promptAction({
+          title: "Resolve in chat",
+          message: "Post the resolution and close this sample ticket and chat in this tab.",
+          inputLabel: "Resolution for " + t.submitter,
+          inputRequired: true,
+          confirmLabel: "Send and resolve",
+        });
+    if (!text) return false;
+    await act("resolveTicket", convo.id, { text, latest: convo.messages.at(-1)?.id });
+    return true;
+  }
   async function reply(m: ThreadMsg, options: object) {
     if (convo) {
       if (
@@ -208,6 +230,7 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
             preview={convo?.sample}
             shared={!!convo && !convo.sample}
             onSend={reply}
+            onResolve={process.env.NEXT_PUBLIC_GLC_ADMIN === "1" ? undefined : startResolution}
             reply={topics[topic].reply}
             closed={t.stage === "closed"}
           />
@@ -264,6 +287,7 @@ function Case({ ticket: t }: { ticket: TicketItem }) {
           </div>
         ) : (
           <SupportReview
+            resolveRef={resolveRef}
             key={
               (t.revision || topic) +
               ":" +

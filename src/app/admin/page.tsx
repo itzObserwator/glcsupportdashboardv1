@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { TopBar } from "@/components/layout/TopBar";
 import { Protected, session } from "@/components/layout/Session";
+import { ExecutiveAccount } from "@/components/admin/ExecutiveAccount";
 import { Modal } from "@/components/ui/Modal";
 import { confirmAction } from "@/components/ui/ConfirmDialog";
 import { refreshDesk, useDesk } from "@/lib/deskClient";
@@ -37,6 +38,14 @@ function StatusText({ status }: { status: Status }) {
 }
 
 export default function Admin() {
+  return process.env.NEXT_PUBLIC_GLC_ADMIN === "1" ? (
+    <TeamAndAccess />
+  ) : (
+    <ExecutiveAccount />
+  );
+}
+
+function TeamAndAccess() {
   const desk = useDesk();
   const [user, save] = useRecord("profile", profile),
     locked = useContext(Protected);

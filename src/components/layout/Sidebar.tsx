@@ -35,9 +35,9 @@ const NAV_ITEMS = [
     badge: true,
   },
   { label: "Tickets", href: "/tickets", icon: Ticket, badge: true },
-  { label: "Users", href: "/investors", icon: Users },
+  ...(adminHost ? [{ label: "Users", href: "/investors", icon: Users }] : []),
   { label: "Transactions", href: "/transactions", icon: ReceiptText },
-  { label: "Reports", href: "/reports", icon: BarChart2 },
+  ...(adminHost ? [{ label: "Reports", href: "/reports", icon: BarChart2 }] : []),
   {
     label: adminHost ? "Team & access" : "Account",
     href: "/admin",
@@ -119,9 +119,9 @@ export function Sidebar({
 
       <aside
         data-collapsed={collapsed ? "true" : "false"}
-        className={`group/sidebar fixed inset-y-0 left-0 z-50 flex shrink-0 flex-col justify-between border-r border-[#EAEEF3] bg-white py-6 transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
-          open ? "translate-x-0" : "invisible -translate-x-full lg:visible"
-        } ${collapsed ? "w-[240px] px-4 lg:w-[76px] lg:px-3" : "w-[240px] px-4"}`}
+        className={`group/sidebar fixed inset-y-0 left-0 z-50 flex shrink-0 flex-col justify-between border-r border-[#E4ECF4] bg-white/95 py-6 backdrop-blur-md transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
+          open ? "translate-x-0 shadow-[0_20px_50px_rgba(15,42,63,0.16)]" : "invisible -translate-x-full lg:visible"
+        } ${collapsed ? "w-[244px] px-4 lg:w-[78px] lg:px-3" : "w-[244px] px-4"}`}
         id="workspace-nav"
         role={open ? "dialog" : undefined}
         aria-modal={open || undefined}
@@ -240,7 +240,7 @@ export function Sidebar({
               collapsed ? "lg:hidden" : ""
             }`}
           >
-            <span className="font-[family-name:var(--font-inter)] text-[11px] font-normal uppercase tracking-[0.23em] text-[#526b81]">
+            <span className="font-[family-name:var(--font-inter)] text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6d859c]">
               {adminHost ? "Support admin" : "Workspace"}
             </span>
           </div>
@@ -261,24 +261,32 @@ export function Sidebar({
                   onFocus={(e) => showTip(e.currentTarget, item.label)}
                   onBlur={hideTip}
                   aria-label={collapsed ? item.label : undefined}
-                  className={`group relative flex h-[39.5px] items-center rounded-[10px] font-[family-name:var(--font-inter)] text-[13px] font-medium tracking-[-0.006em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
+                  className={`group relative flex h-[41px] items-center rounded-[12px] font-[family-name:var(--font-inter)] text-[13px] font-medium tracking-[-0.008em] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2780C4] ${
                     collapsed
                       ? "justify-between px-3 lg:justify-center lg:px-0"
                       : "justify-between px-3"
                   } ${
                     active
-                      ? "bg-[#EAF3FB] text-[#1165a7]"
-                      : "text-[#5C7488] hover:bg-[#F6F9FC] hover:text-[#0F2A3F]"
+                      ? "bg-gradient-to-b from-[#F0F7FD] to-[#E4F0FA] text-[#0E5E9B] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(39,128,196,0.08)] ring-1 ring-[#C9E0F2]"
+                      : "text-[#5C7488] hover:bg-[#F3F7FB] hover:text-[#0F2A3F]"
                   }`}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-[#2780C4] ${
+                        collapsed ? "lg:hidden" : ""
+                      }`}
+                    />
+                  )}
                   <span className="flex items-center gap-3">
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${
+                      className={`h-4 w-4 shrink-0 transition-colors ${
                         active
-                          ? "text-[#1165a7]"
-                          : "text-[#5C7488] group-hover:text-[#0F2A3F]"
+                          ? "text-[#2780C4]"
+                          : "text-[#6D859C] group-hover:text-[#0F2A3F]"
                       }`}
-                      strokeWidth={1.5}
+                      strokeWidth={active ? 1.9 : 1.6}
                     />
                     <span className={collapsed ? "lg:hidden" : ""}>
                       {item.label}
@@ -288,9 +296,11 @@ export function Sidebar({
                   {item.badge && !!desk.agent && (
                     <>
                       <span
-                        className={`nav-count rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#1165a7] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${
-                          collapsed ? "lg:hidden" : ""
-                        }`}
+                        className={`nav-count rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                          active
+                            ? "bg-white text-[#1165a7] ring-1 ring-[#CFE3F4] shadow-[0_1px_2px_rgba(15,42,63,0.05)]"
+                            : "bg-[#F1F6FB] text-[#4C6881] ring-1 ring-[#E2EAF2]"
+                        } ${collapsed ? "lg:hidden" : ""}`}
                       >
                         {item.href === "/tickets" ? count : queue}
                       </span>

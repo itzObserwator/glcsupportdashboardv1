@@ -103,11 +103,15 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
     reference: "SUB-1092",
   };
   await customer({ ...raise, token }, 403);
-  const assignedChat = await agent({
+  const claim = { action: "assign", id, previousOwner: "", owner: "Second" };
+  await agent({ ...claim, owner: "Support lead" }, 403);
+  assert.equal((await agent(claim)).chats[0].owner, "Second");
+  await agent({ ...claim, previousOwner: "Second", owner: "" }, 403);
+  const assignedChat = await lead({
     action: "assign",
     id,
     owner: "Support lead",
-    previousOwner: "",
+    previousOwner: "Second",
   });
   assert.equal(assignedChat.chats[0].owner, "Support lead");
   assert.equal(assignedChat.chats[0].transfers.at(-1).to, "Support lead");
@@ -115,10 +119,11 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
   await lead(raise, 400);
   await lead({ action: "reply", id, text: "a".repeat(4001) }, 400);
   await agent(
-    { action: "assign", id, previousOwner: "", owner: "Second" },
-    409,
+    { action: "assign", id, previousOwner: "Support lead", owner: "Second" },
+    403,
   );
   await lead({ action: "reply", id, text: "Checking access" });
+  await agent({ ...raise, owner: "Second" }, 403);
   await lead({ ...raise, followUp: Date.now() + 48 * 3600000 }, 400);
   const {
     tickets: [ticket],
@@ -191,7 +196,7 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
     })
   ).tickets[0];
   assert.ok(update.commitments.at(-2).done);
-  // The only Support executive cannot acknowledge their own transfer.
+  // Only the lead can route a conversation to another team.
   await agent(
     {
       ...review,
@@ -202,7 +207,7 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
       text: "Checking with support",
       followUp: Date.now() + 7200000,
     },
-    409,
+    403,
   );
   const {
     tickets: [escalated],
@@ -442,7 +447,8 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
   const claimed = await agent({ action: "reply", id: newId, text: "Checking" });
   assert.equal(claimed.tickets[0].owner, "Second");
   assert.equal(claimed.chats.find((c) => c.id === newId).owner, "Second");
-  const transferred = await agent({
+  await agent({action: "assign", id: newId, previousOwner: "Second", owner: "Support lead"}, 403);
+  const transferred = await lead({
     action: "assign",
     id: newId,
     owner: "Support lead",
@@ -455,7 +461,7 @@ test("Only support can raise a ticket after responding to an enquiry", async (t)
     transferred.chats.find((c) => c.id === newId).owner,
     "Support lead",
   );
-  await agent(
+  await lead(
     {
       action: "assign",
       id: newId,

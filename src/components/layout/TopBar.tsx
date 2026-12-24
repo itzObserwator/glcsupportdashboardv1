@@ -75,7 +75,7 @@ export function TopBar({
         show("");
         if (wasAccount) accountBtn.current?.focus();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (input.current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         input.current?.focus();
         show("search");
@@ -101,7 +101,7 @@ export function TopBar({
     ["/tickets", "Page · Tickets"],
     ["/investors", "Page · Users"],
     ["/transactions", "Page · Transactions"],
-    ["/reports", "Page · Reports"],
+    ...(isAdmin ? [["/reports", "Page · Reports"]] : []),
     ["/admin", isAdmin ? "Page · Team & access" : "Page · Account"],
   ];
   const allResults = query
@@ -251,91 +251,93 @@ export function TopBar({
           )}
         </h1>
         <div className="toolbar" ref={bar}>
-          <div
-            className="topbar-search relative min-w-0 flex-1"
-            onKeyDown={(e) => {
-              if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
-              const links = Array.from(
-                e.currentTarget.querySelectorAll<HTMLAnchorElement>(
-                  "#workspace-results a",
-                ),
-              );
-              if (!links.length) return;
-              e.preventDefault();
-              const i = links.indexOf(
-                document.activeElement as HTMLAnchorElement,
-              );
-              if (i === 0 && e.key === "ArrowUp") input.current?.focus();
-              else
-                links[
-                  e.key === "ArrowDown"
-                    ? (i + 1) % links.length
-                    : i < 0
-                      ? links.length - 1
-                      : i - 1
-                ].focus();
-            }}
-          >
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-            <input
-              ref={input}
-              aria-label="Search workspace"
-              type="search"
-              aria-controls={
-                open === "search" && query ? "workspace-results" : undefined
-              }
-              value={q}
-              onFocus={() => show("search")}
-              onChange={(e) => {
-                set(e.target.value);
-                show("search");
+          {isAdmin && (
+            <div
+              className="topbar-search relative min-w-0 flex-1"
+              onKeyDown={(e) => {
+                if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+                const links = Array.from(
+                  e.currentTarget.querySelectorAll<HTMLAnchorElement>(
+                    "#workspace-results a",
+                  ),
+                );
+                if (!links.length) return;
+                e.preventDefault();
+                const i = links.indexOf(
+                  document.activeElement as HTMLAnchorElement,
+                );
+                if (i === 0 && e.key === "ArrowUp") input.current?.focus();
+                else
+                  links[
+                    e.key === "ArrowDown"
+                      ? (i + 1) % links.length
+                      : i < 0
+                        ? links.length - 1
+                        : i - 1
+                  ].focus();
               }}
-              className="control control-pill-search"
-              placeholder="Search…"
-              title="Search tickets, users, payments and pages"
-            />
-            <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-[11px] text-slate-600">
-              ⌘K
-            </kbd>
-            <span className="sr-only" role="status">
-              {open === "search" && query
-                ? allResults.length + " results. Use arrow keys to navigate."
-                : ""}
-            </span>
-            {open === "search" && query && (
-              <div className="pop" id="workspace-results">
-                {results.length ? (
-                  <>
-                    {results.map(([url, label]) => (
-                      <Link
-                        key={url + label}
-                        href={url}
-                        onClick={() => {
-                          set("");
-                          show("");
-                        }}
-                      >
-                        {label}
-                      </Link>
-                    ))}
-                    {allResults.length > results.length && (
-                      <p className="px-3 pt-2 text-[11px] text-[#5c7488]">
-                        Showing {results.length} of {allResults.length} matches.
-                        Refine your search.
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="px-3 py-2 text-xs text-[#5c7488]">
-                    No matching records
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+            >
+              <Search
+                size={15}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+              />
+              <input
+                ref={input}
+                aria-label="Search workspace"
+                type="search"
+                aria-controls={
+                  open === "search" && query ? "workspace-results" : undefined
+                }
+                value={q}
+                onFocus={() => show("search")}
+                onChange={(e) => {
+                  set(e.target.value);
+                  show("search");
+                }}
+                className="control control-pill-search"
+                placeholder="Search…"
+                title="Search tickets, users, payments and pages"
+              />
+              <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-[11px] text-slate-600">
+                ⌘K
+              </kbd>
+              <span className="sr-only" role="status">
+                {open === "search" && query
+                  ? allResults.length + " results. Use arrow keys to navigate."
+                  : ""}
+              </span>
+              {open === "search" && query && (
+                <div className="pop" id="workspace-results">
+                  {results.length ? (
+                    <>
+                      {results.map(([url, label]) => (
+                        <Link
+                          key={url + label}
+                          href={url}
+                          onClick={() => {
+                            set("");
+                            show("");
+                          }}
+                        >
+                          {label}
+                        </Link>
+                      ))}
+                      {allResults.length > results.length && (
+                        <p className="px-3 pt-2 text-[11px] text-[#5c7488]">
+                          Showing {results.length} of {allResults.length} matches.
+                          Refine your search.
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="px-3 py-2 text-xs text-[#5c7488]">
+                      No matching records
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {user.alerts && (
             <div className="relative">
               <button
@@ -344,15 +346,15 @@ export function TopBar({
                     ? `Notifications (${unread.length} unread)`
                     : "Notifications"
                 }
-                className="relative grid size-9 place-items-center rounded-full border border-slate-200 hover:bg-[#F6F9FC]"
+                className="relative grid size-9 place-items-center rounded-full border border-[#DCE6F0] bg-white text-[#415e76] shadow-[0_1px_2px_rgba(15,42,63,0.04)] transition-colors hover:border-[#BFD4E6] hover:bg-[#F3F8FC] hover:text-[#0F2A3F]"
                 aria-expanded={open === "bell"}
                 onClick={() => show(open === "bell" ? "" : "bell")}
               >
-                <Bell size={16} />
+                <Bell size={16} strokeWidth={1.7} />
                 {!!unread.length && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-2 top-2 size-2 rounded-full bg-blue-500"
+                    className="absolute right-1.5 top-1.5 size-2 rounded-full bg-[#2780C4] ring-2 ring-white"
                   />
                 )}
               </button>
@@ -429,11 +431,11 @@ export function TopBar({
               aria-haspopup="menu"
               aria-expanded={open === "account"}
               onClick={() => show(open === "account" ? "" : "account")}
-              className="topbar-profile row row-nowrap rounded-full border border-slate-200 px-2 hover:bg-[#F6F9FC]"
+              className="topbar-profile row row-nowrap rounded-full border border-[#DCE6F0] bg-white px-2 shadow-[0_1px_2px_rgba(15,42,63,0.04)] transition-colors hover:border-[#BFD4E6] hover:bg-[#F3F8FC]"
             >
               <b
                 aria-hidden="true"
-                className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-700 text-xs text-white"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#2780C4] to-[#00629E] text-xs font-semibold text-white shadow-[0_2px_6px_rgba(0,98,158,0.28)] ring-2 ring-[#EAF3FB]"
               >
                 {identity
                   .split(" ")

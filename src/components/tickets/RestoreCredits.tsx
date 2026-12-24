@@ -19,7 +19,6 @@ export function RestoreCredits({
   const desk = useDesk();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [category,setCategory]=useState("Wallet sync");
   const receipt = t.restoration;
   if (receipt) {
     const linkedChat = desk.chats.find(
@@ -81,7 +80,9 @@ export function RestoreCredits({
         !(await confirmAction(
           "Restore " +
             summary +
-            "? "+category+" · "+(caseId||"Direct adjustment")+" · " +
+            "? " +
+            (caseId || "Direct adjustment") +
+            " · " +
             reason.trim() +
             ". This one-time change affects only the sample wallet.",
           "Confirm restoration",
@@ -91,7 +92,8 @@ export function RestoreCredits({
         return;
       const result = await act("restoreCredits", t.txnId, {
         account: t.userId,
-        reason: reason.trim(), category,caseId,
+        reason: reason.trim(),
+        caseId,
       });
       if (
         result.restorations?.some(
@@ -107,20 +109,6 @@ export function RestoreCredits({
   }
   const action = (
     <div className="stack gap-2">
-      <label>
-        Reason category
-        <select
-          className="control"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        >
-          {["Wallet sync", "Missing reward", "Subscription", "Other"].map(
-            (x) => (
-              <option key={x}>{x}</option>
-            ),
-          )}
-        </select>
-      </label>
       <button
         type="button"
         className="secondary self-start"

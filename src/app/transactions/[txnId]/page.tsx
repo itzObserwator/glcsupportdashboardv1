@@ -8,7 +8,9 @@ import {
   useTransactions,
   linkedTickets,
   fulfillment,
+  type TransactionRecord,
 } from "@/lib/transactionsStore";
+import { canRestore } from "@/lib/creditRestoration";
 import { useDesk } from "@/lib/deskClient";
 import { ticketStatus, age } from "@/lib/desk";
 import { useClock, stamp } from "@/lib/workspace";
@@ -17,8 +19,114 @@ import { accounts, evidence } from "@/lib/accounts";
 import {
   MaintenanceSummary,
   ReceiptComparison,
-  Payment,
 } from "@/components/tickets/AccountContext";
+
+function txnHref(id: string, rawBack: string, caseParam?: string) {
+  const params = new URLSearchParams();
+  if (rawBack && rawBack.startsWith("/") && !rawBack.startsWith("//"))
+    params.set("back", rawBack);
+  if (caseParam) params.set("case", caseParam);
+  const qs = params.toString();
+  return "/transactions/" + encodeURIComponent(id) + (qs ? "?" + qs : "");
+}
+
+function statusTagClass(status: TransactionRecord["status"]) {
+  if (status === "Successful") return "tag tag-compact ok";
+  if (status === "Failed") return "tag tag-compact urgent";
+  return "tag tag-compact warn";
+}
+
+function AccountTransactionHistory({
+  accountId,
+  activeId,
+  all,
+  now,
+  rawBack,
+  caseParam,
+}: {
+  accountId: string;
+  activeId: string;
+  all: TransactionRecord[];
+  now: number;
+  rawBack: string;
+  caseParam?: string;
+}) {
+  const rows = all.filter((x) => x.userId === accountId);
+  const isAdmin = process.env.NEXT_PUBLIC_GLC_ADMIN === "1";
+  return (
+    <section className="panel stack" aria-label="Account transaction history">
+      <div className="row between">
+        <h2>Transaction history</h2>
+        <span className="tag tag-compact tabular-nums">
+          {rows.length} {rows.length === 1 ? "record" : "records"}
+        </span>
+      </div>
+      {!rows.length ? (
+        <p className="muted">No transactions found for this account.</p>
+      ) : (
+        <div className="stack gap-2.5">
+          {rows.map((x) => {
+            const active = x.txnId === activeId;
+            const state = fulfillment(x, now);
+            const eligible = !isAdmin && canRestore(x) && !x.restoration;
+            return (
+              <Link
+                key={x.txnId}
+                href={txnHref(x.txnId, rawBack, caseParam)}
+                aria-current={active ? "page" : undefined}
+                className={
+                  "txn-history-item" + (active ? " is-active" : "")
+                }
+              >
+                <div className="row between">
+                  <strong>
+                    {x.type} · {x.amount}
+                  </strong>
+                  {active && (
+                    <span className="tag tag-compact">Viewing</span>
+                  )}
+                </div>
+                <small className="tabular-nums">
+                  {x.txnId} · {x.timestamp}
+                </small>
+                <div className="row gap-1.5">
+                  <span className={statusTagClass(x.status)}>{x.status}</span>
+                  <span
+                    className={
+                      "tag tag-compact " +
+                      (x.restoration
+                        ? "ok"
+                        : state === "Failed grant" || state === "Missing grant"
+                          ? "urgent"
+                          : state.includes("grant") && x.creditsAmount > 0
+                            ? "warn"
+                            : "")
+                    }
+                  >
+                    {x.creditsStatus === "N/A"
+                      ? "No credits"
+                      : x.creditsAmount + " credits · " + state}
+                  </span>
+                  {eligible && (
+                    <span className="tag tag-compact warn">
+                      Restore eligible
+                    </span>
+                  )}
+                </div>
+                {x.restoration && (
+                  <small>
+                    Restored by {x.restoration.actor} ·{" "}
+                    {stamp(x.restoration.at)}
+                  </small>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export default function Transaction() {
   const now = useClock(),
@@ -73,11 +181,21 @@ export default function Transaction() {
                 Find conversation for payment ↗
               </Link>
             </section>
-            <section className="panel stack">
-              <h2>Receipt verification</h2>
-              <ReceiptComparison record={invoice} />
-              <small>Comparison only · external confirmation unavailable</small>
-            </section>
+            <div className="stack">
+              <section className="panel stack">
+                <h2>Receipt verification</h2>
+                <ReceiptComparison record={invoice} />
+                <small>Comparison only · external confirmation unavailable</small>
+              </section>
+              <AccountTransactionHistory
+                accountId={invoice.account}
+                activeId={invoice.id}
+                all={all}
+                now={now}
+                rawBack={rawBack}
+                caseParam={caseParam}
+              />
+            </div>
           </div>
         ) : !t ? (
           <p>Transaction not found</p>
@@ -127,6 +245,14 @@ export default function Transaction() {
                 </div>
               )}
               <RestoreCredits t={t} caseId={effectiveCaseId} />
+              {!t.restoration &&
+                !canRestore(t) &&
+                t.creditsAmount > 0 &&
+                t.creditsStatus === "Credited" && (
+                  <small>
+                    Credits already posted — no restoration required.
+                  </small>
+                )}
               {["Failed grant", "Overdue grant", "Missing grant"].includes(
                 fulfillment(t, now),
               ) && (
@@ -176,27 +302,15 @@ export default function Transaction() {
                   {x.outcome} →
                 </Link>
               ))}
-              {!tickets.length && (
-                <Link
-                  className="secondary"
-                  href={
-                    "/conversations?account=" + t.userId + "&ref=" + t.txnId
-                  }
-                >
-                  Find conversation for payment
-                </Link>
-              )}
             </section>
-            <section className="panel stack">
-              <h2>Other account activity</h2>
-              {all
-                .filter((x) => x.userId === t.userId && x !== t)
-                .map((x) => (
-                  <Payment key={x.txnId} t={x} />
-                ))}
-              {all.filter((x) => x.userId === t.userId).length === 1 &&
-                "No other payments."}
-            </section>
+            <AccountTransactionHistory
+              accountId={t.userId}
+              activeId={t.txnId}
+              all={all}
+              now={now}
+              rawBack={rawBack}
+              caseParam={caseParam}
+            />
           </div>
         )}
       </div>

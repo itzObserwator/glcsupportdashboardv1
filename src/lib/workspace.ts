@@ -44,7 +44,15 @@ export function useRecord<T>(
   const data = useMemo(() => (raw === null ? null : JSON.parse(raw)), [raw]);
   return [raw === null ? initial : data, (value) => save(key, value)];
 }
-export const profile = {
+export const profile: {
+  name: string;
+  email: string;
+  alerts: boolean;
+  firstName?: string;
+  lastName?: string;
+  dob?: string;
+  phone?: string;
+} = {
   name: process.env.NEXT_PUBLIC_GLC_ADMIN === "1" ? "Demo admin" : "Demo agent",
   email: "",
   alerts: true,

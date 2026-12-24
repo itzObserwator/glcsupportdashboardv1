@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { act, useDesk } from "@/lib/deskClient";
 import { topics } from "@/lib/supportTopics";
 import { reasons, accounts } from "@/lib/accounts";
-import { supportAdmin, type Chat, errorMessage, teams, checkRef, sameClaim } from "@/lib/desk";
+import { type Chat, errorMessage, teams, checkRef, sameClaim } from "@/lib/desk";
 import { useRecord, stamp, useClock } from "@/lib/workspace";
 export function RaiseTicket({
   chat: c,
@@ -37,9 +37,8 @@ export function RaiseTicket({
     owner: c.owner || d.agent || previewAgent,
     ...draft,
   };
-  const owners = [...d.agents, ...teams].filter(
-    owner => process.env.NEXT_PUBLIC_GLC_ADMIN === "1" || owner !== supportAdmin || c.owner === supportAdmin,
-  );
+  const canAssign = process.env.NEXT_PUBLIC_GLC_ADMIN === "1" && (d.lead || d.version === -1);
+  const owners = [...d.agents, ...teams];
   const [revision, refresh] = useState(0);
   const latest = c.messages.at(-1)?.id || "";
   const stale =
@@ -253,18 +252,22 @@ export function RaiseTicket({
                 <option>Urgent</option>
               </select>
             </label>
-            <label>
-              Assigned to
-              <select
-                className="control"
-                name="owner"
-                defaultValue={owners.includes(fields.owner) ? fields.owner : owners.includes(d.agent) ? d.agent : previewAgent}
-              >
-                {owners.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
+            {canAssign ? (
+              <label>
+                Assigned to
+                <select
+                  className="control"
+                  name="owner"
+                  defaultValue={owners.includes(fields.owner) ? fields.owner : owners.includes(d.agent) ? d.agent : previewAgent}
+                >
+                  {owners.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div>Assigned to<strong className="block">{c.owner || d.agent || previewAgent}</strong></div>
+            )}
           </div>
           <p>
             Estimated SLA target ·{" "}

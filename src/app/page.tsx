@@ -256,9 +256,7 @@ function ExecutiveDashboard() {
       note: sampleNote,
       icon: Clock,
       value: sampleClosures.length ? durationLabel(avg) : "—",
-      href: !sample && closed.length
-        ? "/reports?events=resolved" + (mine ? "&owner=" + encodeURIComponent(actor) : "")
-        : undefined,
+      href: undefined,
       trend: sampleClosures.length.toLocaleString("en-IN") + " solved",
       caption: "Mean hours",
       unit: " h",
@@ -561,8 +559,27 @@ function ExecutiveDashboard() {
     <AppShell>
       <TopBar />
       <div className="dashboard-content" ref={rootRef} data-gsap-root="">
-        <div className="row between mb-5"><div><h1 className="text-xl font-semibold">Support overview</h1><small>{sample ? "Sample metrics" : "Shared workspace"} · Current ownership</small></div>
-        <div className="row">{["All cases","My workload"].map((label,i)=><button key={label} aria-pressed={mine===!!i} className={mine===!!i?"primary":"secondary"} onClick={()=>setMine(!!i)}>{label}</button>)}</div></div>
+        <div className="exec-hero">
+          <div>
+            <h1>Support overview</h1>
+            <span className="exec-hero-meta">
+              <i className="exec-hero-dot" aria-hidden="true" />
+              {sample ? "Sample metrics" : "Shared workspace"} · Current ownership
+            </span>
+          </div>
+          <div className="exec-segment" role="group" aria-label="Workload view">
+            {["All cases", "My workload"].map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={mine === !!i}
+                onClick={() => setMine(!!i)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         <section
           className="dashboard-kpis"
           aria-label="Key performance indicators"
@@ -682,13 +699,15 @@ function ExecutiveDashboard() {
           })}
         </section>
 
-        <p className="mt-4 text-xs text-slate-600">
-          Cards show the current queue and all-time resolution average. Bars cover the last seven days.
-        </p>
-        <div className="row between mt-4 text-sm text-slate-600">
-          <span aria-live="polite">
-            Chart period             · {windowRange.label} IST · {windowRange.grouping}
-          </span>
+        <div className="exec-filter-bar">
+          <div className="exec-filter-note">
+            <strong aria-live="polite">
+              Chart period · {windowRange.label} IST · {windowRange.grouping}
+            </strong>
+            <span>
+              Cards show the current queue and all-time resolution average. Bars cover the last seven days.
+            </span>
+          </div>
           <div className="row">
             {period === "Custom range" && !editing && (
               <button
@@ -702,7 +721,7 @@ function ExecutiveDashboard() {
               pill
               ariaLabel="Chart date range"
               className="min-w-[168px]"
-              triggerClassName="bg-white border-[#cfdeeb] hover:border-[#8bbde3]"
+              triggerClassName="bg-white border-[#d4e1ed] hover:border-[#6fb1e0] shadow-[0_1px_2px_rgba(15,42,63,0.04)]"
               value={editing ? "Custom range" : period}
               options={[...periods]}
               onChange={(value) => {
@@ -808,16 +827,16 @@ function ExecutiveDashboard() {
                   >
                     <defs>
                       <linearGradient id="activity-blue">
-                        <stop stopColor="#c8e8f1" />
-                        <stop offset=".25" stopColor="#2389ce" />
-                        <stop offset=".8" stopColor="#2389ce" />
-                        <stop offset="1" stopColor="#c8e8f1" />
+                        <stop stopColor="#6fb1e0" />
+                        <stop offset=".25" stopColor="#2780c4" />
+                        <stop offset=".8" stopColor="#1e6ba8" />
+                        <stop offset="1" stopColor="#6fb1e0" />
                       </linearGradient>
                       <linearGradient id="activity-dark">
-                        <stop stopColor="#ddd" />
-                        <stop offset=".2" stopColor="#565c5d" />
-                        <stop offset=".8" stopColor="#3c4647" />
-                        <stop offset="1" stopColor="#eee" />
+                        <stop stopColor="#cbd5e1" />
+                        <stop offset=".2" stopColor="#526b81" />
+                        <stop offset=".8" stopColor="#0f2a3f" />
+                        <stop offset="1" stopColor="#cbd5e1" />
                       </linearGradient>
                       <linearGradient
                         id="activity-fill"
@@ -826,11 +845,11 @@ function ExecutiveDashboard() {
                         x2="0"
                         y2="1"
                       >
-                        <stop stopColor="#b9e5ee" stopOpacity=".3" />
+                        <stop stopColor="#2780c4" stopOpacity=".22" />
                         <stop
                           offset="1"
-                          stopColor="#b9e5ee"
-                          stopOpacity=".12"
+                          stopColor="#eaf3fb"
+                          stopOpacity=".02"
                         />
                       </linearGradient>
                       <filter
