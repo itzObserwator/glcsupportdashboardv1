@@ -37,6 +37,8 @@
 ### Purpose
 This document is the single source of truth for the **Green Land Capital (GLC) Support Dashboard** UI. It reverse-engineers the complete visual language, layout architecture, component specifications, and design tokens from the Figma `Support Dashboard` page (`1510:86281`) alongside the current Next.js codebase configuration.
 
+//Design system
+
 ### Design Philosophy & Visual Identity (**Existing**)
 - **Calm Institutional Fintech**: High-trust, low-noise light-mode workspace built around crisp white elevated cards (`#FFFFFF`), soft cool-slate/cool-gray canvases (`#F6F9FC`, `#F3F4F6`), and a signature **GLC Cerulean Blue** (`#2780C4`) primary action and data-visualization accent.
 - **Generous Corner Radii & Soft Glassmorphism**: Cards consistently use large radii (`24px`–`32px`), pill controls use `9999px` (`full`), and floating headers/modals/overlays use translucent white fills (`rgba(255,255,255,0.4)`–`0.85`) paired with `backdrop-filter: blur(12px)` or `blur(32px)` and subtle white inner borders.
